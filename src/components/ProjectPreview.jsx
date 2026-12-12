@@ -1,6 +1,9 @@
+import { useI18n } from '../i18n/LanguageProvider'
+
 // Preview visual berbeda tiap project.
 const Bar = ({ w = 'w-1/2' }) => <i className={`block h-2 rounded-sm bg-fg/15 ${w}`} />
 export default function ProjectPreview({ variant, title, image }) {
+  const { t, fill } = useI18n()
   const base = 'relative overflow-hidden border border-line/15 bg-card'
   if (image) return (
     <div className="relative h-full w-full overflow-hidden bg-[#0C0C0E]">
@@ -18,7 +21,7 @@ export default function ProjectPreview({ variant, title, image }) {
       <div className="relative flex h-full w-full items-center justify-center p-3 md:p-4">
         <img
           src={image}
-          alt={`Preview project ${title}`}
+          alt={fill(t.projects.previewAlt, { title })}
           loading="lazy"
           decoding="async"
           className="h-full w-full rounded-xl object-contain shadow-2xl shadow-black/40 transition-transform duration-700 ease-out group-hover:scale-[1.02]"

@@ -1,10 +1,12 @@
 import { useRef } from 'react'
 import { useGSAP } from '@gsap/react'
 import { gsap, ScrollTrigger } from '../lib/smoothScroll'
+import { useI18n } from '../i18n/LanguageProvider'
 
 // Scroll storytelling: garis progress + bab aktif mengikuti posisi project.
 // Memakai DOM class (bukan state React) supaya scroll tidak memicu re-render.
 export default function StoryProgress({ count, rootRef }) {
+  const { t } = useI18n()
   const ref = useRef(null)
 
   useGSAP(() => {
@@ -39,7 +41,7 @@ export default function StoryProgress({ count, rootRef }) {
   return (
     <div ref={ref} className="pointer-events-none sticky top-14 z-20 mb-10 hidden border-y border-line/5 bg-bg/55 py-4 backdrop-blur-md md:block">
       <div className="mx-auto flex max-w-6xl items-center gap-4 px-10">
-        <span className="label shrink-0 !text-violet">Story</span>
+        <span className="label shrink-0 !text-violet">{t.projects.story}</span>
         <div className="relative h-px flex-1 bg-line/15">
           <span data-story-fill className="absolute inset-0 origin-left scale-x-0 bg-violet" />
         </div>

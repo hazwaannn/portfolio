@@ -13,10 +13,15 @@ import TiltedCard from '../components/reactbits/TiltedCard'
 import useTheme from '../hooks/useTheme'
 import { gsap } from '../lib/smoothScroll'
 import { projects } from '../data/config'
+import { useI18n } from '../i18n/LanguageProvider'
 
 function Row({ p, i, onSim }) {
   const ref = useRef(null)
   const [theme] = useTheme()
+  const { t } = useI18n()
+  const copy = t.projects.items[p.id] || {}
+  const title = copy.title || p.title
+  const category = t.projects.categories[p.category] || p.category
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'end start'] })
   const y = useTransform(scrollYProgress, [0, 1], [24, -24])
   const flip = i % 2 === 1
@@ -56,33 +61,33 @@ function Row({ p, i, onSim }) {
           >
             <div className={p.image ? 'relative h-full w-full' : 'grid h-full w-full place-items-center p-4'}>
               <CursorFollow className={p.image ? 'h-full w-full' : ''}>
-                <ProjectPreview variant={p.variant} title={p.title} image={p.image} />
+                <ProjectPreview variant={p.variant} title={title} image={p.image} />
               </CursorFollow>
             </div>
           </TiltedCard>
         </SpotlightCard>
       </motion.div>
       <div className={`project-copy md:col-span-5 ${flip ? 'md:order-1' : ''}`}>
-        <p className="label mb-3">{String(i + 1).padStart(2, '0')} — {p.category} — {p.year}</p>
-        <h3 className="font-display text-3xl font-semibold tracking-tight md:text-5xl">{p.title}</h3>
-        <p className="mt-4 text-muted">{p.desc}</p>
+        <p className="label mb-3">{String(i + 1).padStart(2, '0')} — {category} — {p.year}</p>
+        <h3 className="font-display text-3xl font-semibold tracking-tight md:text-5xl">{title}</h3>
+        <p className="mt-4 text-muted">{copy.desc}</p>
         <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-cyan">{p.stack.map((s) => <li key={s}>{s}</li>)}</ul>
         <div className="mt-6 flex flex-wrap gap-3">
           {p.sim && (
             <button type="button" className="btn-solid" onClick={() => onSim(p.sim)}>
-              <Play size={15} /> Coba Simulasi
+              <Play size={15} /> {t.projects.simCta}
             </button>
           )}
           {p.download && (
             <a className="btn-solid" href={p.download} download>
-              <Download size={15} /> Download APK
+              <Download size={15} /> {t.projects.downloadCta}
             </a>
           )}
-          {p.demo && <a className="btn-solid" href={p.demo} target="_blank" rel="noreferrer">Live Preview <ArrowUpRight size={15} /></a>}
-          {p.source && <a className="btn-line" href={p.source} target="_blank" rel="noreferrer"><FaGithub /> GitHub</a>}
+          {p.demo && <a className="btn-solid" href={p.demo} target="_blank" rel="noreferrer">{t.projects.liveCta} <ArrowUpRight size={15} /></a>}
+          {p.source && <a className="btn-line" href={p.source} target="_blank" rel="noreferrer"><FaGithub /> {t.projects.sourceCta}</a>}
         </div>
-        {p.sim && <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.18em] text-muted">Simulasi interaktif · langsung di browser</p>}
-        {p.download && <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.18em] text-muted">{p.downloadNote || 'File bisa diunduh langsung'}</p>}
+        {p.sim && <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.18em] text-muted">{t.projects.simNote}</p>}
+        {p.download && <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.18em] text-muted">{copy.downloadNote || t.projects.downloadFallback}</p>}
       </div>
     </article>
   )
@@ -91,6 +96,7 @@ function Row({ p, i, onSim }) {
 export default function Projects() {
   const root = useRef(null)
   const [sim, setSim] = useState(null)
+  const { t } = useI18n()
   const project = projects.find((p) => p.sim === sim)
 
   useGSAP(() => {
@@ -108,12 +114,12 @@ export default function Projects() {
   }, { scope: root })
 
   return (
-    <Section id="projects" index="03" title="Selected work" kicker="hasil karya">
+    <Section id="projects" index="03" title={t.projects.title} kicker={t.projects.kicker}>
       <div ref={root}>
         <StoryProgress count={projects.length} rootRef={root} />
         <div className="space-y-14 md:space-y-32">{projects.map((p, i) => <Row key={p.title} p={p} i={i} onSim={setSim} />)}</div>
       </div>
-      <ProjectSimulator demo={sim} title={project?.title} onClose={() => setSim(null)} />
+      <ProjectSimulator demo={sim} title={project ? t.projects.items[project.id]?.title : undefined} onClose={() => setSim(null)} />
     </Section>
   )
 }

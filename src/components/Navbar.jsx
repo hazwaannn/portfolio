@@ -4,11 +4,14 @@ import { navLinks, profile } from '../data/config'
 import FloatingNav from './FloatingNav'
 import MobileNav from './MobileNav'
 import ThemeToggle from './ThemeToggle'
+import LanguageToggle from './LanguageToggle'
+import { useI18n } from '../i18n/LanguageProvider'
 import { goTo } from '../utils'
 
 const EASE = [0.16, 1, 0.3, 1]
 
 export default function Navbar() {
+  const { t } = useI18n()
   const [active, setActive] = useState('home')
   const { scrollYProgress } = useScroll()
   const progress = useSpring(scrollYProgress, { stiffness: 120, damping: 25 })
@@ -39,7 +42,7 @@ export default function Navbar() {
     <>
       <header className="nav-scrim fixed inset-x-0 top-0 isolate z-50 pt-[env(safe-area-inset-top)]">
         <motion.div style={{ scaleX: progress }} className="absolute inset-x-0 top-0 h-[2px] origin-left bg-violet" />
-        <nav aria-label="Navigasi utama" className="mx-auto flex h-14 max-w-6xl items-center justify-between px-5 md:h-[76px] md:px-10">
+        <nav aria-label={t.navAria} className="mx-auto flex h-14 max-w-6xl items-center justify-between px-5 md:h-[76px] md:px-10">
           <motion.button
             type="button"
             onClick={() => goTo('home')}
@@ -65,6 +68,7 @@ export default function Navbar() {
           <FloatingNav active={active} />
 
           <div className="flex items-center gap-2">
+            <LanguageToggle />
             <ThemeToggle />
           </div>
         </nav>

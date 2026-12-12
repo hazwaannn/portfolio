@@ -538,6 +538,7 @@ export default function Dock({
   showBadges = true,
   badgeColor = '#ff453a',
   accentColor = '#0a84ff',
+  label = 'Dock',
   className = '',
   style
 }) {
@@ -1011,7 +1012,7 @@ export default function Dock({
       ref={rootRef}
       className={`${ROOT} ${ROOT_SIDES[side]}${className ? ` ${className}` : ''}`}
       role="toolbar"
-      aria-label="Dock"
+      aria-label={label}
       aria-orientation={vertical ? 'vertical' : 'horizontal'}
       style={{
         ...tokens,

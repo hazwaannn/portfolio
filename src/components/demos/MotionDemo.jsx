@@ -11,6 +11,7 @@ import {
   Swords,
   Zap,
 } from 'lucide-react'
+import { useI18n } from '../../i18n/LanguageProvider'
 
 const MAX_HP = 100
 const PUNCH_DAMAGE = 8
@@ -26,12 +27,14 @@ const rnd = (a, b) => a + Math.random() * (b - a)
 // (punch, guard, dodge + cooldown/debounce) dipetakan ke pertandingan mini.
 // Kamera hanya opsional, memakai selisih frame sebagai pengganti MediaPipe.
 export default function MotionDemo() {
+  const { t, fill } = useI18n()
+  const m = t.demos.motion
   const [phase, setPhase] = useState('ready') // ready | fight | win | lose
   const [hp, setHp] = useState({ me: MAX_HP, foe: MAX_HP })
   const [enemy, setEnemy] = useState('idle') // idle | windup | strike
   const [pose, setPose] = useState('idle') // idle | punchL | punchR | dodgeL | dodgeR
   const [guard, setGuard] = useState(false)
-  const [feedback, setFeedback] = useState({ text: 'Tekan Mulai untuk bertanding', tone: 'neutral', key: 0 })
+  const [feedback, setFeedback] = useState(() => ({ text: m.feedback.idle, tone: 'neutral', key: 0 }))
   const [log, setLog] = useState([])
   const [cam, setCam] = useState('off') // off | starting | on | error | unsupported
   const [meter, setMeter] = useState({ l: 0, r: 0, top: 0 })
@@ -88,8 +91,8 @@ export default function MotionDemo() {
     setPose('idle')
     setGuardState(false)
     clearTimers()
-    say(result === 'win' ? 'K.O. — kamu menang!' : 'K.O. — lawan menang', result === 'win' ? 'win' : 'hurt')
-    addLog('—', result === 'win' ? 'Lawan K.O., ronde selesai' : 'Kamu K.O., tekan Ulangi')
+    say(result === 'win' ? m.feedback.win : m.feedback.lose, result === 'win' ? 'win' : 'hurt')
+    addLog('—', result === 'win' ? m.log.win : m.log.lose)
   }
 
   const punch = (side) => {
@@ -97,8 +100,8 @@ export default function MotionDemo() {
     const t = now()
     if (t - punchAt.current[side] < PUNCH_CD) return
     punchAt.current[side] = t
-    addLog(side === 'r' ? 'Klik Kiri (M1)' : 'Klik Kanan (M2)', side === 'r' ? 'Pukulan tangan kanan' : 'Pukulan tangan kiri')
-    say(side === 'r' ? 'PUKUL KANAN' : 'PUKUL KIRI', 'hit')
+    addLog(side === 'r' ? m.log.leftClick : m.log.rightClick, side === 'r' ? m.log.rightHand : m.log.leftHand)
+    say(side === 'r' ? m.feedback.rightPunch : m.feedback.leftPunch, 'hit')
     setPose(side === 'r' ? 'punchR' : 'punchL')
     setTimeout(() => setPose('idle'), 170)
 
@@ -114,8 +117,8 @@ export default function MotionDemo() {
     dodgeAt.current = t + DODGE_CD
     // Kalau dodge ditekan saat lawan bersiap, beri jendela sampai pukulan mendarat.
     dodgeUntil.current = t + (enemyRef.current === 'windup' ? 1000 : DODGE_WINDOW)
-    addLog(dir === 'l' ? 'A + Space' : 'D + Space', dir === 'l' ? 'Dodge kiri' : 'Dodge kanan')
-    say(dir === 'l' ? 'DODGE KIRI' : 'DODGE KANAN', 'dodge')
+    addLog(dir === 'l' ? 'A + Space' : 'D + Space', dir === 'l' ? m.log.leftDodge : m.log.rightDodge)
+    say(dir === 'l' ? m.feedback.leftDodge : m.feedback.rightDodge, 'dodge')
     setPose(dir === 'l' ? 'dodgeL' : 'dodgeR')
     setTimeout(() => setPose('idle'), 340)
   }
@@ -129,8 +132,8 @@ export default function MotionDemo() {
     setPose('idle')
     setGuardState(false)
     setLog([])
-    say('FIGHT!', 'neutral')
-    addLog('SYS', 'Controller aktif — kamera opsional')
+    say(m.feedback.fight, 'neutral')
+    addLog(m.log.sys, m.log.controllerOn)
     scheduleEnemy()
   }
 
@@ -146,17 +149,17 @@ export default function MotionDemo() {
     if (phaseRef.current !== 'fight') return
     setEnemy('strike')
     if (now() < dodgeUntil.current) {
-      say('DODGE! Serangan meleset', 'dodge')
-      addLog('—', 'Serangan lawan meleset')
+      say(m.feedback.dodgeMiss, 'dodge')
+      addLog(m.log.dash, m.log.enemyMiss)
     } else if (guardRef.current) {
-      say('GUARD! Serangan ditahan', 'guard')
-      addLog('F', 'Menahan serangan lawan')
+      say(m.feedback.guardBlock, 'guard')
+      addLog('F', m.log.guard)
     } else {
       const damage = 7 + Math.floor(Math.random() * 5)
       const next = { ...hpRef.current, me: Math.max(0, hpRef.current.me - damage) }
       applyHp(next)
-      say(`KENA −${damage} HP`, 'hurt')
-      addLog('—', `Kena serangan −${damage} HP`)
+      say(fill(m.feedback.hit, { n: damage }), 'hurt')
+      addLog(m.log.dash, fill(m.log.hit, { n: damage }))
       if (next.me === 0) {
         endGame('lose')
         return
@@ -371,13 +374,13 @@ export default function MotionDemo() {
         <div className="min-w-0">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-[#A89A82]">Untitled Boxing Game · key mapping</p>
-              <h3 className="font-display text-lg font-semibold tracking-tight">Gesture → input</h3>
+              <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-[#A89A82]">{m.kicker}</p>
+              <h3 className="font-display text-lg font-semibold tracking-tight">{m.title}</h3>
             </div>
             <div className="flex items-center gap-2">
               {phase === 'fight' && (
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-[#3A3125] bg-[#17130E] px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.14em] text-[#D7B06A]">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#D7B06A]" /> Live
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#D7B06A]" /> {m.live}
                 </span>
               )}
               <button
@@ -386,15 +389,15 @@ export default function MotionDemo() {
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#D7B06A] px-3.5 text-[11px] font-semibold text-[#1A140A] transition hover:bg-[#E4C17F] active:scale-95"
               >
                 {phase === 'ready' ? <Zap size={14} /> : <RotateCcw size={14} />}
-                {phase === 'ready' ? 'Mulai' : 'Ulangi'}
+                {phase === 'ready' ? m.start : m.retry}
               </button>
             </div>
           </div>
 
           <div className="mb-2 grid grid-cols-2 gap-2.5">
             {[
-              { label: 'Kamu', value: hp.me, color: 'from-[#D7B06A] to-[#8A6A2E]' },
-              { label: 'Lawan', value: hp.foe, color: 'from-[#F0857B] to-[#8C3A33]' },
+              { label: m.you, value: hp.me, color: 'from-[#D7B06A] to-[#8A6A2E]' },
+              { label: m.opponent, value: hp.foe, color: 'from-[#F0857B] to-[#8C3A33]' },
             ].map((bar) => (
               <div key={bar.label} className="rounded-lg border border-[#2A241C] bg-[#14110D] px-2.5 py-2">
                 <div className="flex items-center justify-between font-mono text-[9px] uppercase tracking-[0.16em] text-[#A89A82]">
@@ -413,7 +416,7 @@ export default function MotionDemo() {
             onPointerCancel={() => { arenaDown.current = null }}
             className="relative h-[280px] touch-none select-none overflow-hidden rounded-2xl border border-[#2A241C] bg-[radial-gradient(circle_at_68%_30%,#2B2116_0%,#161210_55%,#0C0A08_100%)] sm:h-[320px]"
             role="group"
-            aria-label="Arena simulasi. Geser kiri atau kanan untuk dodge, ketuk untuk pukulan kanan."
+            aria-label={m.arenaAria}
           >
             <div aria-hidden className="absolute inset-x-0 bottom-0 h-2/5 bg-[repeating-linear-gradient(90deg,transparent_0_28px,rgba(215,176,106,0.08)_28px_29px),repeating-linear-gradient(0deg,transparent_0_28px,rgba(215,176,106,0.06)_28px_29px)]" />
             <div aria-hidden className="absolute bottom-6 left-1/2 h-24 w-3/4 -translate-x-1/2 rounded-[50%] border border-[#D7B06A]/15" />
@@ -436,7 +439,7 @@ export default function MotionDemo() {
                   />
                 )}
               </div>
-              <p className="mt-1.5 text-center font-mono text-[8px] uppercase tracking-[0.16em] text-[#8C7E68]">Kamu</p>
+              <p className="mt-1.5 text-center font-mono text-[8px] uppercase tracking-[0.16em] text-[#8C7E68]">{m.you}</p>
             </motion.div>
 
             <motion.div
@@ -463,13 +466,13 @@ export default function MotionDemo() {
                   />
                 )}
               </div>
-              <p className="mt-1.5 text-center font-mono text-[8px] uppercase tracking-[0.16em] text-[#8C7E68]">Lawan</p>
+              <p className="mt-1.5 text-center font-mono text-[8px] uppercase tracking-[0.16em] text-[#8C7E68]">{m.opponent}</p>
             </motion.div>
 
             {enemy === 'windup' && (
               <div className="absolute inset-x-6 top-4">
                 <div className="mb-1 flex justify-between font-mono text-[8px] uppercase tracking-[0.16em] text-[#F3C969]">
-                  <span>Serangan masuk</span><span>guard / dodge</span>
+                  <span>{m.incoming}</span><span>{m.guardOrDodge}</span>
                 </div>
                 <div className="h-1 overflow-hidden rounded-full bg-black/50">
                   <motion.div
@@ -495,10 +498,10 @@ export default function MotionDemo() {
               <div className="absolute inset-0 grid place-items-center bg-black/55 backdrop-blur-[2px]">
                 <div className="text-center">
                   <p className={`font-display text-2xl font-semibold ${phase === 'win' ? 'text-[#86EFAC]' : 'text-[#FCA5A5]'}`}>
-                    {phase === 'win' ? 'K.O. — Menang' : 'K.O. — Coba lagi'}
+                    {phase === 'win' ? m.koWin : m.koLose}
                   </p>
                   <button type="button" onClick={start} className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#D7B06A] px-4 text-[11px] font-semibold text-[#1A140A]">
-                    <RotateCcw size={14} /> Ulangi ronde
+                    <RotateCcw size={14} /> {m.restartRound}
                   </button>
                 </div>
               </div>
@@ -508,7 +511,7 @@ export default function MotionDemo() {
           <div className="mt-3 grid grid-cols-3 gap-2">
             <button type="button" onClick={() => punch('l')} className="flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-xl border border-[#332B20] bg-[#17130E] text-[#E9DCC4] transition active:scale-95">
               <Swords size={15} className="text-[#C9A469]" />
-              <span className="text-[10px] font-medium">Pukul kiri</span>
+              <span className="text-[10px] font-medium">{m.punchLeft}</span>
               <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-[#8C7E68]">M2 · K</span>
             </button>
             <button
@@ -524,21 +527,21 @@ export default function MotionDemo() {
               }`}
             >
               <Shield size={15} />
-              <span className="text-[10px] font-medium">Tahan guard</span>
+              <span className="text-[10px] font-medium">{m.holdGuard}</span>
               <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-[#8C7E68]">F</span>
             </button>
             <button type="button" onClick={() => punch('r')} className="flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-xl border border-[#332B20] bg-[#17130E] text-[#E9DCC4] transition active:scale-95">
               <Swords size={15} className="text-[#C9A469]" />
-              <span className="text-[10px] font-medium">Pukul kanan</span>
+              <span className="text-[10px] font-medium">{m.punchRight}</span>
               <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-[#8C7E68]">M1 · J</span>
             </button>
           </div>
           <div className="mt-2 grid grid-cols-2 gap-2">
             <button type="button" onClick={() => dodge('l')} className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#332B20] bg-[#14110D] text-[10px] font-medium text-[#B9C7E8] transition active:scale-95">
-              <ArrowLeft size={14} /> Dodge kiri <span className="font-mono text-[8px] text-[#7E849A]">A + Space</span>
+              <ArrowLeft size={14} /> {m.dodgeLeft} <span className="font-mono text-[8px] text-[#7E849A]">A + Space</span>
             </button>
             <button type="button" onClick={() => dodge('r')} className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#332B20] bg-[#14110D] text-[10px] font-medium text-[#B9C7E8] transition active:scale-95">
-              Dodge kanan <span className="font-mono text-[8px] text-[#7E849A]">D + Space</span> <ArrowRight size={14} />
+              {m.dodgeRight} <span className="font-mono text-[8px] text-[#7E849A]">D + Space</span> <ArrowRight size={14} />
             </button>
           </div>
         </div>
@@ -554,10 +557,10 @@ export default function MotionDemo() {
                       <Camera size={17} />
                     </span>
                     <p className="mt-2 text-[11px] text-[#B5A991]">
-                      {cam === 'starting' && 'Membuka kamera…'}
-                      {cam === 'error' && 'Kamera tidak bisa diakses. Kontrol manual tetap aktif.'}
-                      {cam === 'unsupported' && 'Browser ini tidak mendukung kamera. Kontrol manual tetap aktif.'}
-                      {cam === 'off' && 'Aktifkan kamera untuk mencoba deteksi gerakan.'}
+                      {cam === 'starting' && m.camera.starting}
+                      {cam === 'error' && m.camera.error}
+                      {cam === 'unsupported' && m.camera.unsupported}
+                      {cam === 'off' && m.camera.off}
                     </p>
                   </div>
                 </div>
@@ -580,14 +583,14 @@ export default function MotionDemo() {
                 }`}
               >
                 {cam === 'on' ? <CameraOff size={13} /> : <Camera size={13} />}
-                {cam === 'on' ? 'Matikan kamera' : cam === 'starting' ? 'Membuka…' : 'Aktifkan kamera'}
+                {cam === 'on' ? m.camera.disable : cam === 'starting' ? m.camera.opening : m.camera.enable}
               </button>
               <div className="flex items-center gap-2 font-mono text-[8px] uppercase tracking-[0.14em] text-[#8C7E68]">
-                <span>Kiri</span>
+                <span>{m.camera.left}</span>
                 <span className="relative h-1 w-10 overflow-hidden rounded-full bg-black/60">
                   <span className="absolute inset-y-0 left-0 rounded-full bg-[#93C5FD]" style={{ width: `${Math.round(meter.l * 100)}%` }} />
                 </span>
-                <span>Kanan</span>
+                <span>{m.camera.right}</span>
                 <span className="relative h-1 w-10 overflow-hidden rounded-full bg-black/60">
                   <span className="absolute inset-y-0 left-0 rounded-full bg-[#F3C969]" style={{ width: `${Math.round(meter.r * 100)}%` }} />
                 </span>
@@ -597,11 +600,11 @@ export default function MotionDemo() {
 
           <div className="rounded-2xl border border-[#2A241C] bg-[#12100C] p-3">
             <div className="mb-2 flex items-center justify-between">
-              <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-[#A89A82]">Input terkirim</p>
+              <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-[#A89A82]">{m.inputSent}</p>
               <span className="font-mono text-[8px] text-[#6E6452]">pydirectinput</span>
             </div>
             <div className="space-y-1 font-mono text-[10px] leading-relaxed">
-              {log.length === 0 && <p className="text-[#6E6452]">Menunggu aksi…</p>}
+              {log.length === 0 && <p className="text-[#6E6452]">{m.waiting}</p>}
               {log.map((entry) => (
                 <p key={entry.id} className="flex gap-2">
                   <span className="shrink-0 text-[#5C5344]">{entry.time}</span>
@@ -613,8 +616,7 @@ export default function MotionDemo() {
           </div>
 
           <p className="px-1 text-[10px] leading-relaxed text-[#8C7E68]">
-            Simulasi memakai logika threshold + cooldown seperti versi Python. Mode kamera membaca selisih frame
-            (bukan pose penuh MediaPipe), jadi kontrol manual tetap jadi cara paling akurat.
+            {m.note}
           </p>
         </aside>
       </div>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Award, BriefcaseBusiness, Home, Layers3, Mail, User } from 'lucide-react'
 import { navLinks } from '../data/config'
+import { useI18n } from '../i18n/LanguageProvider'
 import { goTo } from '../utils'
 
 const ICONS = [Home, User, Layers3, BriefcaseBusiness, Award, Mail]
@@ -8,6 +9,7 @@ const isField = (el) => !!el?.closest?.('input, textarea, select')
 
 // Bottom navigation khusus HP. Desktop tetap memakai Dock di navbar.
 export default function MobileNav({ active }) {
+  const { t } = useI18n()
   const [typing, setTyping] = useState(false)
 
   // Saat keyboard HP terbuka (ada field fokus), nav menyingkir agar input tidak tertutup.
@@ -25,7 +27,7 @@ export default function MobileNav({ active }) {
   return (
     <nav
       data-mobile-nav
-      aria-label="Navigasi mobile"
+      aria-label={t.mobileNavAria}
       className={`mobile-nav fixed inset-x-0 bottom-0 z-40 px-3 md:hidden ${typing ? 'is-typing' : ''}`}
     >
       <div className="mx-auto mb-[max(0.5rem,env(safe-area-inset-bottom))] flex max-w-md items-stretch gap-0.5 rounded-2xl border border-line/10 bg-panel/85 p-1.5 shadow-[0_20px_44px_-20px_rgba(0,0,0,0.65)] backdrop-blur-xl">
@@ -48,7 +50,7 @@ export default function MobileNav({ active }) {
                 className={isActive ? 'text-violet' : 'text-muted'}
                 aria-hidden
               />
-              <span className="leading-none">{link.short || link.label}</span>
+              <span className="leading-none">{t.navShort[link.id]}</span>
             </button>
           )
         })}

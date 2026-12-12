@@ -2,20 +2,22 @@ import { Suspense, lazy, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { setScrollLocked } from '../lib/smoothScroll'
+import { useI18n } from '../i18n/LanguageProvider'
 
 const DEMOS = {
   perpustakaan: lazy(() => import('./demos/PerpustakaanDemo')),
   motion: lazy(() => import('./demos/MotionDemo')),
 }
 
-const META = {
-  perpustakaan: { note: 'Sistem perpustakaan · data contoh', width: 'sm:max-w-6xl' },
-  motion: { note: 'Motion controller · coba dengan kamera', width: 'sm:max-w-6xl' },
+const WIDTH = {
+  perpustakaan: 'sm:max-w-6xl',
+  motion: 'sm:max-w-6xl',
 }
 
 // Dialog simulasi project. Memakai portal supaya tidak terpotong transform
 // atau overflow section mana pun, dan mengunci scroll halaman di belakangnya.
 export default function ProjectSimulator({ demo, title, onClose }) {
+  const { t } = useI18n()
   const panelRef = useRef(null)
   const closeRef = useRef(null)
   const onCloseRef = useRef(onClose)
@@ -63,7 +65,8 @@ export default function ProjectSimulator({ demo, title, onClose }) {
   if (!demo) return null
 
   const Demo = DEMOS[demo]
-  const meta = META[demo] || { note: 'Simulasi interaktif', width: 'sm:max-w-4xl' }
+  const note = t.simulator.meta[demo] || t.simulator.fallbackNote
+  const width = WIDTH[demo] || 'sm:max-w-4xl'
   if (!Demo) return null
 
   return createPortal(
@@ -78,24 +81,24 @@ export default function ProjectSimulator({ demo, title, onClose }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="sim-title"
-        className={`relative flex h-[100dvh] w-full flex-col overflow-hidden border-line/15 bg-bg shadow-[0_30px_90px_-30px_rgba(0,0,0,0.85)] sm:h-auto sm:max-h-[90vh] sm:rounded-3xl sm:border ${meta.width}`}
+        className={`relative flex h-[100dvh] w-full flex-col overflow-hidden border-line/15 bg-bg shadow-[0_30px_90px_-30px_rgba(0,0,0,0.85)] sm:h-auto sm:max-h-[90vh] sm:rounded-3xl sm:border ${width}`}
       >
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line/10 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-6 sm:py-4">
           <div className="min-w-0">
             <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-violet">
               <span className="mr-2 inline-block h-1.5 w-1.5 rounded-full bg-violet align-middle" />
-              Simulasi interaktif
+              {t.simulator.interactive}
             </p>
             <h2 id="sim-title" className="mt-1 truncate font-display text-lg font-semibold tracking-tight sm:text-xl">
-              {title || 'Project'}
-              <span className="ml-2 hidden font-sans text-xs font-normal text-muted sm:inline">{meta.note}</span>
+              {title || t.simulator.project}
+              <span className="ml-2 hidden font-sans text-xs font-normal text-muted sm:inline">{note}</span>
             </h2>
           </div>
           <button
             ref={closeRef}
             type="button"
             onClick={() => onCloseRef.current()}
-            aria-label="Tutup simulasi"
+            aria-label={t.simulator.close}
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line/15 bg-card/50 text-fg transition hover:border-violet/40 hover:bg-violet/10 active:scale-95"
           >
             <X size={18} />
@@ -107,7 +110,7 @@ export default function ProjectSimulator({ demo, title, onClose }) {
             fallback={
               <div className="flex h-full min-h-[280px] flex-col items-center justify-center gap-3 text-muted">
                 <span className="h-8 w-8 animate-spin rounded-full border-2 border-line/20 border-t-violet" />
-                <p className="font-mono text-[11px] uppercase tracking-[0.2em]">Menyiapkan simulasi…</p>
+                <p className="font-mono text-[11px] uppercase tracking-[0.2em]">{t.simulator.preparing}</p>
               </div>
             }
           >

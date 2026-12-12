@@ -1,7 +1,9 @@
 import { motion, useAnimationFrame, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform, useVelocity } from 'framer-motion'
-const TEXT = 'HAZWAN ADJI • PELAJAR SMK • WEB DEVELOPMENT • REACT • LARAVEL • DIGITAL EXPERIENCE • '
+import { useI18n } from '../i18n/LanguageProvider'
 // Running text tanpa jeda; kecepatan bertambah saat user scroll cepat
 export default function Marquee({ dir = 1, outline = false, speed = 3 }) {
+  const { t } = useI18n()
+  const TEXT = t.marquee
   const reduce = useReducedMotion()
   const x = useMotionValue(0)
   const { scrollY } = useScroll()

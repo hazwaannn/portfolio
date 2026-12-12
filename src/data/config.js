@@ -1,4 +1,6 @@
-// ===== EDIT DATA PRIBADI DI FILE INI SAJA =====
+// ===== DATA PRIBADI & STRUKTUR =====
+// Teks yang tampil (label, deskripsi, terjemahan) ada di src/i18n/translations.js.
+// Di file ini cukup atur data, tautan, ikon, dan aset.
 import { FaHtml5, FaCss3Alt, FaJs, FaReact, FaJava, FaPhp, FaLaravel, FaGitAlt, FaGithub, FaAndroid, FaInstagram, FaTiktok, FaSpotify, FaGlobe, FaLink } from 'react-icons/fa'
 import { SiMysql } from 'react-icons/si'
 import { VscVscode } from 'react-icons/vsc'
@@ -12,9 +14,6 @@ const contactEndpoint = import.meta.env.VITE_CONTACT_ENDPOINT ?? '/api/contact'
 export const profile = {
   name: 'Hazwan Adji',
   initials: 'HA',
-  role: 'Pelajar SMK',
-  location: 'Indonesia',
-  status: 'Open to magang & kolaborasi',
   email: 'hazwanadji44@gmail.com',
   github: 'https://github.com/hazwaannn',
   linkedin: 'https://linkedin.com/in/hazwan-adji',
@@ -27,86 +26,62 @@ export const profile = {
   sociabuzz: 'https://sociabuzz.com/hzwnndj/tribe',
   website: 'https://hazwanporto.vercel.app',
   linktree: 'https://linktr.ee/hazwannn?utm_source=linktree_profile_share&ltsid=572c58d3-fd05-4b5d-a6bc-530f87a963ec',
-  linktreeBio: '16-year-old creator sharing music, tech insights, and personal moments. Follow my journey on Spotify, TikTok, and Instagram!',
-  headline: 'Membangun pengalaman digital dari bangku SMK.',
-  intro: 'Saya Hazwan Adji, pelajar SMK yang sedang belajar web development, React, dan Laravel. Saya suka membuat hal sederhana yang bisa dipakai banyak orang.',
   avatar: asset('/profile-hazwan.jpg'), // foto profil lokal di folder public; dipakai Lanyard 3D & Avatar
   formEndpoint: contactEndpoint === 'mailto' ? '' : contactEndpoint, // backend Node/Vercel; kosong = fallback mailto (GitHub Pages)
-  quote: 'Belajar hari ini, membangun esok hari.',
-  facts: [
-    ['Latar belakang', 'Pelajar SMK dengan fokus di pengembangan web dan pemrograman.'],
-    ['Minat', 'Web development, antarmuka digital, dan aplikasi mobile.'],
-    ['Fokus saat ini', 'Menyelesaikan tugas sekolah, portofolio, dan project kecil.'],
-    ['Minat teknis', 'React, Laravel, MySQL, dan Android.'],
-  ],
 }
 
-// Hobi yang tampil di section About.
+// Hobi yang tampil di section About. Label diterjemahkan lewat `hobbies.items`.
 export const hobbies = [
-  { label: 'Coding', note: 'Setiap hari', icon: Code2 },
-  { label: 'Musik', note: 'Sambil ngoding', icon: Music2 },
-  { label: 'Main Game', note: 'Waktu luang', icon: Gamepad2 },
-  { label: 'Badminton', note: 'Bareng teman', icon: BadmintonIcon },
+  { id: 'coding', icon: Code2 },
+  { id: 'music', icon: Music2 },
+  { id: 'gaming', icon: Gamepad2 },
+  { id: 'badminton', icon: BadmintonIcon },
 ]
-
-// Ditampilkan sebagai editor `profil.json` di section About.
-export const profileJson = {
-  status: 'Pelajar',
-  lokasi: 'Jakarta',
-  fokus: 'Web Dev',
-  goal: 'Famous Gamedev',
-}
 
 // Isi Linktree @hazwannn, satu per satu, dipakai di section Contact.
 export const linktreeLinks = [
-  { label: 'Hazwann | SociaBuzz TRIBE', meta: 'Support / Tribe', href: profile.sociabuzz, icon: FaLink },
-  { label: 'Hzwnn on Spotify', meta: 'Music', href: profile.spotify, icon: FaSpotify },
+  { label: 'Hazwann | SociaBuzz TRIBE', metaKey: 'support', href: profile.sociabuzz, icon: FaLink },
+  { label: 'Hzwnn on Spotify', metaKey: 'music', href: profile.spotify, icon: FaSpotify },
   { label: 'TikTok', meta: profile.tiktokHandle, href: profile.tiktok, icon: FaTiktok },
   { label: 'Instagram', meta: profile.instagramHandle, href: profile.instagram, icon: FaInstagram },
-  { label: 'Hazwann — Website', meta: 'Portfolio', href: profile.website, icon: FaGlobe },
+  { label: 'Hazwann — Website', metaKey: 'portfolio', href: profile.website, icon: FaGlobe },
 ]
 
+// Urutan section di navbar. Label diterjemahkan lewat `nav` dan `navShort`.
 export const navLinks = [
-  { id: 'home', label: 'Home', short: 'Home' },
-  { id: 'about', label: 'About', short: 'About' },
-  { id: 'stack', label: 'Stack', short: 'Stack' },
-  { id: 'projects', label: 'Work', short: 'Work' },
-  { id: 'certificates', label: 'Certificates', short: 'Certs' },
-  { id: 'contact', label: 'Contact', short: 'Contact' },
+  { id: 'home' },
+  { id: 'about' },
+  { id: 'stack' },
+  { id: 'projects' },
+  { id: 'certificates' },
+  { id: 'contact' },
 ]
 
 export const stack = [
   { cat: 'Frontend', items: [
-    { name: 'HTML5', icon: FaHtml5, desc: 'Struktur dan semantik halaman' },
-    { name: 'CSS3', icon: FaCss3Alt, desc: 'Layout, responsif, dan animasi' },
-    { name: 'JavaScript', icon: FaJs, desc: 'Logika dan interaksi di browser' },
-    { name: 'React', icon: FaReact, desc: 'Antarmuka berbasis komponen' }] },
+    { name: 'HTML5', icon: FaHtml5 },
+    { name: 'CSS3', icon: FaCss3Alt },
+    { name: 'JavaScript', icon: FaJs },
+    { name: 'React', icon: FaReact }] },
   { cat: 'Backend', items: [
-    { name: 'PHP', icon: FaPhp, desc: 'Bahasa sisi server' },
-    { name: 'Laravel', icon: FaLaravel, desc: 'Framework PHP untuk aplikasi web' }] },
-  { cat: 'Database', items: [{ name: 'MySQL', icon: SiMysql, desc: 'Menyimpan dan mengelola data' }] },
-  { cat: 'Mobile', items: [{ name: 'Java', icon: FaJava, desc: 'Dasar pengembangan Android' }, { name: 'Android Studio', icon: FaAndroid, desc: 'IDE untuk aplikasi Android' }] },
+    { name: 'PHP', icon: FaPhp },
+    { name: 'Laravel', icon: FaLaravel }] },
+  { cat: 'Database', items: [{ name: 'MySQL', icon: SiMysql }] },
+  { cat: 'Mobile', items: [{ name: 'Java', icon: FaJava }, { name: 'Android Studio', icon: FaAndroid }] },
   { cat: 'Tools', items: [
-    { name: 'Git', icon: FaGitAlt, desc: 'Version control project' },
-    { name: 'GitHub', icon: FaGithub, desc: 'Kolaborasi dan hosting kode' },
-    { name: 'VS Code', icon: VscVscode, desc: 'Editor untuk menulis kode' }] },
+    { name: 'Git', icon: FaGitAlt },
+    { name: 'GitHub', icon: FaGithub },
+    { name: 'VS Code', icon: VscVscode }] },
 ]
 
-// Project yang ditampilkan di portfolio.
+// Project yang ditampilkan di portfolio. `id` dipakai untuk mengambil terjemahan.
 // `sim` menandai project yang punya simulasi interaktif di browser.
 // `download` menandai project yang bisa diunduh langsung (mis. APK).
 export const projects = [
-  { title: 'Hazztify', category: 'Mobile App', year: '2026', variant: 'phone', image: asset('/assets/projects/hazztify.jpg'), desc: 'Aplikasi pemutar musik Android yang dibangun dengan Android Studio dan tampilan glassmorphism yang modern.', stack: ['Android Studio', 'Android SDK', 'XML', 'Material Design'], source: profile.github, download: asset('/downloads/Hazztify.apk'), downloadNote: 'APK Android · 52 MB · unduh langsung' },
-  { title: 'Perpustakaan Sekolah', category: 'Web / API', year: '2025', variant: 'terminal', image: asset('/assets/projects/perpustakaan-sekolah.svg'), desc: 'Sistem perpustakaan untuk data buku, anggota, kategori, dan peminjaman, lengkap dengan migration, seeder, dan akun demo.', stack: ['Laravel', 'MySQL', 'Migration', 'Seeder'], source: profile.github, sim: 'perpustakaan' },
-  { title: 'Gestural Motion Controller', category: 'Python / Automation', year: '2026', variant: 'terminal', image: asset('/assets/projects/gestural-motion-controller.jpg'), desc: 'Mengubah gerakan tubuh dari webcam menjadi input keyboard dan mouse untuk game Roblox, tanpa injeksi atau memory editing.', stack: ['Python', 'MediaPipe Pose', 'OpenCV', 'PyDirectInput'], source: profile.github, sim: 'motion' },
+  { id: 'hazztify', title: 'Hazztify', category: 'Mobile App', year: '2026', variant: 'phone', image: asset('/assets/projects/hazztify.jpg'), stack: ['Android Studio', 'Android SDK', 'XML', 'Material Design'], source: profile.github, download: asset('/downloads/Hazztify.apk') },
+  { id: 'perpustakaan', title: 'Perpustakaan Sekolah', category: 'Web / API', year: '2025', variant: 'terminal', image: asset('/assets/projects/perpustakaan-sekolah.svg'), stack: ['Laravel', 'MySQL', 'Migration', 'Seeder'], source: profile.github, sim: 'perpustakaan' },
+  { id: 'motion', title: 'Gestural Motion Controller', category: 'Python / Automation', year: '2026', variant: 'terminal', image: asset('/assets/projects/gestural-motion-controller.jpg'), stack: ['Python', 'MediaPipe Pose', 'OpenCV', 'PyDirectInput'], source: profile.github, sim: 'motion' },
 ]
 
 // Belum ada sertifikat resmi. Tambahkan objek { title, issuer, date, verify } di sini setelah didapat.
 export const certificates = []
-
-// Ditampilkan di section Certificates sebagai pengganti daftar kosong.
-export const certificateGoals = [
-  { title: 'Web Development', note: 'HTML, CSS, JavaScript, React' },
-  { title: 'Backend Laravel', note: 'PHP, Laravel, MySQL' },
-  { title: 'Android Development', note: 'Java, Kotlin, Android Studio' },
-]

@@ -1,9 +1,11 @@
 import { motion } from 'framer-motion'
 import Split from './Split'
+import { useI18n } from '../i18n/LanguageProvider'
 
 const EASE = [0.16, 1, 0.3, 1]
 
 export default function Section({ id, index, title, kicker, children, className = '' }) {
+  const { t } = useI18n()
   const dir = Number(index) % 2 === 0 ? -14 : 14
   return (
     <section id={id} className={`relative scroll-mt-2 px-5 py-16 md:px-10 md:py-28 ${className}`}>
@@ -30,7 +32,7 @@ export default function Section({ id, index, title, kicker, children, className 
             transition={{ duration: 0.7, delay: 0.1, ease: EASE }}
             className="label flex items-center gap-3 md:justify-end"
           >
-            <span className="h-px w-10 bg-line/30" />{index} / {id}
+            <span className="h-px w-10 bg-line/30" />{index} / {t.nav[id] || id}
           </motion.span>
         </div>
         {children}

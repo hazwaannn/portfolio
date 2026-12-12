@@ -1,6 +1,7 @@
 import { Award, BriefcaseBusiness, Home, Layers3, Mail, User } from 'lucide-react'
 import Dock from './reactbits/Dock'
 import useTheme from '../hooks/useTheme'
+import { useI18n } from '../i18n/LanguageProvider'
 import { navLinks } from '../data/config'
 import { goTo } from '../utils'
 
@@ -10,10 +11,11 @@ const ICONS = [Home, User, Layers3, BriefcaseBusiness, Award, Mail]
 // Toggle tema ada di kanan navbar; mobile tetap memakai menu hamburger.
 export default function FloatingNav({ active }) {
   const [theme] = useTheme()
+  const { t } = useI18n()
   const items = navLinks.map((link, i) => {
     const Icon = ICONS[i] || Home
     return {
-      label: link.label,
+      label: t.nav[link.id],
       icon: <Icon size={17} strokeWidth={1.8} />,
       active: active === link.id,
       onClick: () => goTo(link.id),
@@ -31,6 +33,7 @@ export default function FloatingNav({ active }) {
         gap={4}
         accentColor="rgb(var(--violet))"
         badgeColor="rgb(var(--violet))"
+        label={t.navAria}
         className="!pointer-events-auto"
       />
     </div>

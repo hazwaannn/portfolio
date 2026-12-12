@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Heart, MessageCircle, Send, Smile, Trash2 } from 'lucide-react'
 import { profile } from '../data/config'
+import { useI18n } from '../i18n/LanguageProvider'
 
 const STORE_KEY = 'portfolio:comments:v1'
 const NAME_KEY = 'portfolio:comment-name'
@@ -16,11 +17,11 @@ const AVATARS = [
   'bg-violet/10 text-violet',
 ]
 
-const seedComments = () => [
+const seedComments = (text) => [
   {
     id: 'welcome',
     name: profile.name,
-    text: 'Makasih sudah mampir! Kalau ada masukan, ide kolaborasi, atau mau sekadar say hi — tulis di bawah ya 👋',
+    text,
     ts: Date.parse('2026-12-11T09:00:00+07:00'),
     likes: 0,
     liked: false,
@@ -30,14 +31,14 @@ const seedComments = () => [
   },
 ]
 
-const readComments = () => {
+const readComments = (seed) => {
   try {
     const raw = localStorage.getItem(STORE_KEY)
-    if (!raw) return seedComments()
+    if (!raw) return seedComments(seed)
     const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed : seedComments()
+    return Array.isArray(parsed) ? parsed : seedComments(seed)
   } catch {
-    return seedComments()
+    return seedComments(seed)
   }
 }
 
@@ -55,14 +56,14 @@ const initials = (name = '') => {
   return (parts[0][0] + (parts[1]?.[0] || '')).toUpperCase()
 }
 
-const when = (ts) => {
+const when = (ts, time) => {
   const diff = Math.max(0, Date.now() - ts)
   const sec = Math.floor(diff / 1000)
-  if (sec < 60) return 'baru saja'
-  if (sec < 3600) return `${Math.floor(sec / 60)} mnt lalu`
-  if (sec < 86400) return `${Math.floor(sec / 3600)} jam lalu`
-  if (sec < 604800) return `${Math.floor(sec / 86400)} hari lalu`
-  return new Date(ts).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
+  if (sec < 60) return time.justNow
+  if (sec < 3600) return time.minutes.replace('{n}', Math.floor(sec / 60))
+  if (sec < 86400) return time.hours.replace('{n}', Math.floor(sec / 3600))
+  if (sec < 604800) return time.days.replace('{n}', Math.floor(sec / 86400))
+  return new Date(ts).toLocaleDateString(time.locale, { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 const Avatar = ({ name, size = 'md' }) => (
@@ -89,7 +90,9 @@ const Action = ({ children, active = false, className = '', ...props }) => (
 )
 
 export default function CommentBoard() {
-  const [comments, setComments] = useState(readComments)
+  const { t, fill } = useI18n()
+  const time = t.comment.time
+  const [comments, setComments] = useState(() => readComments(t.comment.seed))
   const [name, setName] = useState(() => {
     try {
       return localStorage.getItem(NAME_KEY) || ''
@@ -123,7 +126,7 @@ export default function CommentBoard() {
 
   useEffect(() => {
     const sync = (event) => {
-      if (event.key === STORE_KEY) setComments(readComments())
+      if (event.key === STORE_KEY) setComments(readComments(t.comment.seed))
     }
     addEventListener('storage', sync)
     return () => removeEventListener('storage', sync)
@@ -141,13 +144,13 @@ export default function CommentBoard() {
     return list
   }, [comments, mode])
 
-  const author = () => (name.trim() || 'Tamu').slice(0, 24)
+  const author = () => (name.trim() || t.comment.guest).slice(0, 24)
 
   const publish = (event) => {
     event.preventDefault()
     const text = draft.trim()
     if (!text) {
-      setError('Tulis komentar dulu ya.')
+      setError(t.comment.emptyError)
       return
     }
     const person = author()
@@ -166,7 +169,7 @@ export default function CommentBoard() {
     setDraft('')
     setError('')
     setMode('newest')
-    setNotice(`Komentar dari ${person} ditambahkan.`)
+    setNotice(fill(t.comment.added, { name: person }))
     requestAnimationFrame(() => listRef.current?.scrollTo({ top: 0, behavior: 'smooth' }))
   }
 
@@ -186,7 +189,7 @@ export default function CommentBoard() {
     )
     setReplyDraft('')
     setReplyTo(null)
-    setNotice('Balasan ditambahkan.')
+    setNotice(t.comment.replyAdded)
   }
 
   const toggleLike = (id) => {
@@ -197,7 +200,7 @@ export default function CommentBoard() {
 
   const remove = (id) => {
     setComments((prev) => prev.filter((c) => c.id !== id))
-    setNotice('Komentar dihapus.')
+    setNotice(t.comment.deleted)
   }
 
   const addEmoji = (emoji) => {
@@ -215,13 +218,13 @@ export default function CommentBoard() {
     >
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line/10 p-5 md:p-7">
         <div>
-          <span className="label !text-violet">// guestbook</span>
-          <h3 className="mt-1.5 font-display text-2xl font-semibold tracking-tight md:text-3xl">Tinggalkan komentar</h3>
-          <p className="mt-1 text-sm text-muted">Bagikan masukan atau sekadar menyapa. Komentar langsung muncul di feed.</p>
+          <span className="label !text-violet">{t.comment.kicker}</span>
+          <h3 className="mt-1.5 font-display text-2xl font-semibold tracking-tight md:text-3xl">{t.comment.title}</h3>
+          <p className="mt-1 text-sm text-muted">{t.comment.desc}</p>
         </div>
         <span className="inline-flex items-center gap-2 rounded-full border border-line/15 px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.16em] text-muted">
           <MessageCircle size={13} className="text-violet" />
-          {total} komentar
+          {fill(total === 1 ? t.comment.countOne : t.comment.count, { n: total })}
         </span>
       </div>
 
@@ -229,14 +232,14 @@ export default function CommentBoard() {
         {/* Composer */}
         <form onSubmit={publish} className="min-w-0 lg:col-span-5">
           <div className="flex items-center gap-3">
-            <Avatar name={name.trim() || 'Tamu'} />
+            <Avatar name={name.trim() || t.comment.guest} />
             <label className="min-w-0 flex-1">
-              <span className="sr-only">Nama kamu</span>
+              <span className="sr-only">{t.comment.nameSr}</span>
               <input
                 className="input !py-2.5 text-sm"
                 value={name}
                 onChange={(event) => setName(event.target.value.slice(0, 24))}
-                placeholder="Nama kamu (opsional)"
+                placeholder={t.comment.namePlaceholder}
                 autoComplete="nickname"
                 maxLength={24}
               />
@@ -244,7 +247,7 @@ export default function CommentBoard() {
           </div>
 
           <label className="mt-3 block">
-            <span className="sr-only">Komentar</span>
+            <span className="sr-only">{t.comment.commentSr}</span>
             <textarea
               className="input min-h-[120px] resize-none leading-relaxed"
               value={draft}
@@ -255,7 +258,7 @@ export default function CommentBoard() {
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) publish(event)
               }}
-              placeholder="Tulis komentar…"
+              placeholder={t.comment.commentPlaceholder}
               maxLength={MAX}
             />
           </label>
@@ -267,7 +270,7 @@ export default function CommentBoard() {
                   key={emoji}
                   type="button"
                   onClick={() => addEmoji(emoji)}
-                  aria-label={`Tambah emoji ${emoji}`}
+                  aria-label={fill(t.comment.emojiAria, { emoji })}
                   className="grid h-11 w-11 place-items-center rounded-full text-base transition hover:bg-panel/70"
                 >
                   {emoji}
@@ -287,14 +290,14 @@ export default function CommentBoard() {
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
-              <Smile size={13} /> Ctrl + Enter untuk kirim
+              <Smile size={13} /> {t.comment.ctrlHint}
             </span>
             <button type="submit" className="btn-solid min-h-[44px] disabled:opacity-50" disabled={!draft.trim()}>
-              <Send size={15} /> Kirim
+              <Send size={15} /> {t.comment.send}
             </button>
           </div>
 
-          <p className="mt-3 text-[11px] leading-relaxed text-muted">Komentar disimpan di perangkat ini.</p>
+          <p className="mt-3 text-[11px] leading-relaxed text-muted">{t.comment.stored}</p>
         </form>
 
         {/* Feed */}
@@ -302,8 +305,8 @@ export default function CommentBoard() {
           <div className="mb-3 flex items-center justify-between gap-3 border-b border-line/10 pb-2.5">
             <div className="flex items-center gap-1">
               {[
-                ['newest', 'Terbaru'],
-                ['top', 'Terpopuler'],
+                ['newest', t.comment.newest],
+                ['top', t.comment.top],
               ].map(([key, label]) => (
                 <button
                   key={key}
@@ -318,7 +321,7 @@ export default function CommentBoard() {
                 </button>
               ))}
             </div>
-            <span className="label hidden !text-[10px] sm:inline">langsung tampil</span>
+            <span className="label hidden !text-[10px] sm:inline">{t.comment.live}</span>
           </div>
 
           <div
@@ -331,8 +334,8 @@ export default function CommentBoard() {
                 <span className="grid h-11 w-11 place-items-center rounded-full border border-line/10 bg-bg/50 text-violet">
                   <MessageCircle size={18} />
                 </span>
-                <p className="mt-3 text-sm font-medium">Belum ada komentar</p>
-                <p className="mt-1 text-xs text-muted">Jadi yang pertama meninggalkan jejak.</p>
+                <p className="mt-3 text-sm font-medium">{t.comment.emptyTitle}</p>
+                <p className="mt-1 text-xs text-muted">{t.comment.emptyDesc}</p>
               </div>
             ) : (
               <AnimatePresence initial={false}>
@@ -353,19 +356,21 @@ export default function CommentBoard() {
                           <span className="truncate text-sm font-semibold">{c.name}</span>
                           {c.owner && (
                             <span className="rounded-full bg-violet/15 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-violet">
-                              owner
+                              {t.comment.owner}
                             </span>
                           )}
                           <time className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted" dateTime={new Date(c.ts).toISOString()}>
-                            {when(c.ts)}
+                            {when(c.ts, time)}
                           </time>
                         </div>
-                        <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-fg/90">{c.text}</p>
+                        <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-fg/90">
+                          {c.id === 'welcome' ? t.comment.seed : c.text}
+                        </p>
 
                         <div className="mt-2 flex flex-wrap items-center gap-1">
-                          <Action active={c.liked} onClick={() => toggleLike(c.id)} aria-pressed={c.liked} aria-label={`Suka komentar ${c.name}`}>
+                          <Action active={c.liked} onClick={() => toggleLike(c.id)} aria-pressed={c.liked} aria-label={fill(t.comment.likeAria, { name: c.name })}>
                             <Heart size={15} className={c.liked ? 'fill-current' : ''} />
-                            {c.likes > 0 ? c.likes : 'Suka'}
+                            {c.likes > 0 ? c.likes : t.comment.like}
                           </Action>
                           <Action
                             onClick={() => {
@@ -373,13 +378,13 @@ export default function CommentBoard() {
                               setReplyDraft('')
                             }}
                             aria-expanded={replyTo === c.id}
-                            aria-label={`Balas komentar ${c.name}`}
+                            aria-label={fill(t.comment.replyAria, { name: c.name })}
                           >
-                            <MessageCircle size={15} /> Balas
+                            <MessageCircle size={15} /> {t.comment.reply}
                           </Action>
                           {c.mine && (
-                            <Action onClick={() => remove(c.id)} aria-label="Hapus komentar saya" className="hover:text-red-500">
-                              <Trash2 size={14} /> Hapus
+                            <Action onClick={() => remove(c.id)} aria-label={t.comment.deleteAria} className="hover:text-red-500">
+                              <Trash2 size={14} /> {t.comment.delete}
                             </Action>
                           )}
                         </div>
@@ -393,7 +398,7 @@ export default function CommentBoard() {
                                   <div className="flex flex-wrap items-center gap-x-2">
                                     <span className="truncate text-[13px] font-semibold">{r.name}</span>
                                     <time className="font-mono text-[10px] text-muted" dateTime={new Date(r.ts).toISOString()}>
-                                      {when(r.ts)}
+                                      {when(r.ts, time)}
                                     </time>
                                   </div>
                                   <p className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-fg/85">{r.text}</p>
@@ -406,19 +411,19 @@ export default function CommentBoard() {
                         {replyTo === c.id && (
                           <form onSubmit={(event) => reply(event, c.id)} className="mt-3 flex items-end gap-2">
                             <label className="min-w-0 flex-1">
-                              <span className="sr-only">Balas komentar {c.name}</span>
+                              <span className="sr-only">{fill(t.comment.replyAria, { name: c.name })}</span>
                               <input
                                 className="input !py-2.5 text-sm"
                                 value={replyDraft}
                                 onChange={(event) => setReplyDraft(event.target.value.slice(0, MAX))}
-                                placeholder={`Balas ${c.name}…`}
+                                placeholder={fill(t.comment.replyPlaceholder, { name: c.name })}
                                 maxLength={MAX}
                                 autoFocus
                               />
                             </label>
                             <button
                               type="submit"
-                              aria-label="Kirim balasan"
+                              aria-label={t.comment.replySendAria}
                               className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-fg text-bg transition hover:opacity-85 disabled:opacity-40"
                               disabled={!replyDraft.trim()}
                             >

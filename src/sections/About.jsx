@@ -2,16 +2,18 @@ import { motion } from 'framer-motion'
 import { CheckCircle2, FileJson } from 'lucide-react'
 import Section from '../components/Section'
 import Avatar from '../components/Avatar'
-import { hobbies, profile, profileJson } from '../data/config'
+import { hobbies } from '../data/config'
+import { useI18n } from '../i18n/LanguageProvider'
 
 const EASE = [0.16, 1, 0.3, 1]
 
 export default function About() {
-  const entries = Object.entries(profileJson)
+  const { t, fill } = useI18n()
+  const entries = Object.entries(t.about.json.entries)
   const lineCount = entries.length + 2
 
   return (
-    <Section id="about" index="01" title="About me" kicker="kenalan dulu">
+    <Section id="about" index="01" title={t.about.title} kicker={t.about.kicker}>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-12 md:gap-5">
         <motion.div
           initial={{ clipPath: 'inset(100% 0 0 0)', filter: 'blur(12px)' }}
@@ -32,15 +34,15 @@ export default function About() {
           transition={{ duration: 0.8, ease: EASE }}
           className="bento-card flex flex-col justify-between p-7 md:col-span-7 md:p-10"
         >
-          <span className="label !text-violet">01 — Prinsip</span>
+          <span className="label !text-violet">{t.about.principle}</span>
           <blockquote className="mt-10 border-l-2 border-violet pl-5 font-display text-2xl leading-snug text-balance md:mt-14 md:text-4xl">
-            {profile.quote}
+            {t.about.quote}
           </blockquote>
-          <p className="mt-8 max-w-md text-sm leading-relaxed text-muted md:mt-10">{profile.intro}</p>
+          <p className="mt-8 max-w-md text-sm leading-relaxed text-muted md:mt-10">{t.about.intro}</p>
         </motion.div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:col-span-7">
-          {profile.facts.map(([k, v], i) => (
+          {t.about.facts.map(([k, v], i) => (
             <motion.div
               key={k}
               initial={{ opacity: 0, y: 16, filter: 'blur(6px)' }}
@@ -68,16 +70,18 @@ export default function About() {
         >
           <div className="mb-5 flex items-end justify-between gap-3 border-b border-line/10 pb-4">
             <div>
-              <span className="label !text-violet">02 — Hobi</span>
-              <h3 className="mt-1.5 font-display text-xl font-semibold tracking-tight md:text-2xl">HOBI</h3>
+              <span className="label !text-violet">{t.about.hobbies.label}</span>
+              <h3 className="mt-1.5 font-display text-xl font-semibold tracking-tight md:text-2xl">{t.about.hobbies.title}</h3>
             </div>
-            <span className="label shrink-0 !text-[10px]">04 aktivitas</span>
+            <span className="label shrink-0 !text-[10px]">{t.about.hobbies.count}</span>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {hobbies.map(({ label, note, icon: Icon }, i) => (
+            {hobbies.map(({ id, icon: Icon }, i) => {
+              const { label, note } = t.about.hobbies.items[id] || {}
+              return (
               <motion.div
-                key={label}
+                key={id}
                 initial={{ opacity: 0, y: 14 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.5 }}
@@ -92,7 +96,8 @@ export default function About() {
                   <span className="mt-0.5 block truncate font-mono text-[10px] uppercase tracking-[0.14em] text-muted">{note}</span>
                 </span>
               </motion.div>
-            ))}
+              )
+            })}
           </div>
         </motion.div>
 
@@ -112,14 +117,14 @@ export default function About() {
             </span>
             <span className="ml-0.5 inline-flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-muted">
               <FileJson size={12} className="shrink-0 text-violet" aria-hidden="true" />
-              <span className="truncate">profil.json</span>
+              <span className="truncate">{t.about.json.fileName}</span>
             </span>
             <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full border border-cyan/25 bg-cyan/10 px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.16em] text-cyan">
               <span className="relative flex h-1.5 w-1.5">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan opacity-70" />
                 <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-cyan" />
               </span>
-              Live
+              {t.about.json.live}
             </span>
           </div>
 
@@ -150,9 +155,9 @@ export default function About() {
 
           <div className="flex items-center justify-between gap-3 border-t border-line/10 bg-card px-4 py-2.5 font-mono text-[10px] text-muted">
             <span className="inline-flex items-center gap-1.5 text-cyan">
-              <CheckCircle2 size={12} aria-hidden="true" /> JSON valid
+              <CheckCircle2 size={12} aria-hidden="true" /> {t.about.json.valid}
             </span>
-            <span className="truncate">UTF-8 · {lineCount} baris</span>
+            <span className="truncate">{fill(t.about.json.encoding, { n: lineCount })}</span>
           </div>
         </motion.div>
       </div>

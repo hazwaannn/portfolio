@@ -7,6 +7,14 @@ export default function useTyping(words, speed = 72, pause = 1500) {
   const [index, setIndex] = useState(0)
   const [deleting, setDeleting] = useState(false)
 
+  // Daftar kata berganti saat bahasa diganti: mulai mengetik dari awal agar
+  // tidak ada sisa huruf dari kata bahasa sebelumnya.
+  useEffect(() => {
+    setText('')
+    setIndex(0)
+    setDeleting(false)
+  }, [words])
+
   useEffect(() => {
     const word = words[index % words.length] || ''
     let timer
