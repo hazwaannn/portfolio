@@ -82,14 +82,14 @@ export default function About() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.5 }}
                 transition={{ delay: i * 0.06, duration: 0.6, ease: EASE }}
-                className="group flex min-w-0 items-center gap-3.5 rounded-xl border border-white/10 bg-[#141412] p-3.5 transition-colors duration-300 hover:border-[#CEAE76]/40 hover:bg-[#1A1916] md:p-4"
+                className="group flex min-w-0 items-center gap-3.5 rounded-xl border border-line/10 bg-card/40 p-3.5 transition-colors duration-300 hover:border-violet/40 hover:bg-card/70 md:p-4"
               >
-                <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-[#CEAE76] transition-colors duration-300 group-hover:bg-[#CEAE76]/10">
+                <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line/10 bg-line/5 text-violet transition-colors duration-300 group-hover:bg-violet/10">
                   <Icon size={18} strokeWidth={1.8} />
                 </span>
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium text-[#EDECE8]">{label}</span>
-                  <span className="mt-0.5 block truncate font-mono text-[10px] uppercase tracking-[0.14em] text-[#9E9C95]">{note}</span>
+                  <span className="block truncate text-sm font-medium text-fg">{label}</span>
+                  <span className="mt-0.5 block truncate font-mono text-[10px] uppercase tracking-[0.14em] text-muted">{note}</span>
                 </span>
               </motion.div>
             ))}
@@ -102,54 +102,54 @@ export default function About() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.3 }}
           transition={{ delay: 0.08, duration: 0.75, ease: EASE }}
-          className="order-2 flex min-w-0 flex-col overflow-hidden rounded-[1.25rem] border border-white/10 bg-[#0A0A0A] shadow-2xl lg:order-1 lg:col-span-5"
+          className="order-2 flex min-w-0 flex-col overflow-hidden rounded-[1.25rem] border border-line/10 bg-bg shadow-[var(--shadow-card)] transition-colors duration-300 lg:order-1 lg:col-span-5"
         >
-          <div className="flex items-center gap-3 border-b border-white/10 bg-[#121211] px-4 py-3">
+          <div className="flex items-center gap-3 border-b border-line/10 bg-card px-4 py-3">
             <span className="flex shrink-0 items-center gap-1.5" aria-hidden="true">
               <span className="h-2.5 w-2.5 rounded-full bg-[#FF5F57]/80" />
               <span className="h-2.5 w-2.5 rounded-full bg-[#FEBC2E]/80" />
               <span className="h-2.5 w-2.5 rounded-full bg-[#28C840]/80" />
             </span>
-            <span className="ml-0.5 inline-flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-[#B9B6AE]">
-              <FileJson size={12} className="shrink-0 text-[#CEAE76]" aria-hidden="true" />
+            <span className="ml-0.5 inline-flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-muted">
+              <FileJson size={12} className="shrink-0 text-violet" aria-hidden="true" />
               <span className="truncate">profil.json</span>
             </span>
-            <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#9BB3A0]/25 bg-[#9BB3A0]/10 px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.16em] text-[#9BB3A0]">
+            <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full border border-cyan/25 bg-cyan/10 px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.16em] text-cyan">
               <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#9BB3A0] opacity-70" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#9BB3A0]" />
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan opacity-70" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-cyan" />
               </span>
               Live
             </span>
           </div>
 
-          <div className="flex-1 overflow-x-auto bg-[#0A0A0A] px-3 py-4 md:px-4">
+          <div className="flex-1 overflow-x-auto bg-bg px-3 py-4 md:px-4">
             <div className="min-w-max font-mono text-[11.5px] leading-7 md:text-xs">
               <div className="flex gap-3">
-                <span className="w-4 shrink-0 select-none text-right tabular-nums text-[#4B4943]">1</span>
-                <span className="whitespace-pre text-[#8E8B83]">{'{'}</span>
+                <span className="w-4 shrink-0 select-none text-right tabular-nums text-muted/40">1</span>
+                <span className="whitespace-pre text-muted/70">{'{'}</span>
               </div>
               {entries.map(([key, value], i) => (
                 <div key={key} className="flex gap-3">
-                  <span className="w-4 shrink-0 select-none text-right tabular-nums text-[#4B4943]">{i + 2}</span>
+                  <span className="w-4 shrink-0 select-none text-right tabular-nums text-muted/40">{i + 2}</span>
                   <span className="whitespace-pre">
                     {'  '}
-                    <span className="text-[#CEAE76]">&quot;{key}&quot;</span>
-                    <span className="text-[#6F6C65]">: </span>
-                    <span className="text-[#9BB3A0]">&quot;{value}&quot;</span>
-                    {i < entries.length - 1 && <span className="text-[#6F6C65]">,</span>}
+                    <span className="text-violet">&quot;{key}&quot;</span>
+                    <span className="text-muted/60">: </span>
+                    <span className="text-cyan">&quot;{value}&quot;</span>
+                    {i < entries.length - 1 && <span className="text-muted/60">,</span>}
                   </span>
                 </div>
               ))}
               <div className="flex gap-3">
-                <span className="w-4 shrink-0 select-none text-right tabular-nums text-[#4B4943]">{lineCount}</span>
-                <span className="whitespace-pre text-[#8E8B83]">{'}'}</span>
+                <span className="w-4 shrink-0 select-none text-right tabular-nums text-muted/40">{lineCount}</span>
+                <span className="whitespace-pre text-muted/70">{'}'}</span>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-3 border-t border-white/10 bg-[#121211] px-4 py-2.5 font-mono text-[10px] text-[#9E9C95]">
-            <span className="inline-flex items-center gap-1.5 text-[#9BB3A0]">
+          <div className="flex items-center justify-between gap-3 border-t border-line/10 bg-card px-4 py-2.5 font-mono text-[10px] text-muted">
+            <span className="inline-flex items-center gap-1.5 text-cyan">
               <CheckCircle2 size={12} aria-hidden="true" /> JSON valid
             </span>
             <span className="truncate">UTF-8 · {lineCount} baris</span>
