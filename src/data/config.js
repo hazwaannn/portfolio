@@ -2,6 +2,7 @@
 import { FaHtml5, FaCss3Alt, FaJs, FaReact, FaJava, FaPhp, FaLaravel, FaGitAlt, FaGithub, FaAndroid, FaInstagram, FaTiktok, FaSpotify, FaGlobe, FaLink } from 'react-icons/fa'
 import { SiMysql } from 'react-icons/si'
 import { VscVscode } from 'react-icons/vsc'
+import { Code2, Goal, Gamepad2, Music2 } from 'lucide-react'
 import { asset } from '../lib/asset'
 
 // Kosong/mailto = pakai fallback mailto (hosting statis seperti GitHub Pages).
@@ -37,6 +38,22 @@ export const profile = {
     ['Fokus saat ini', 'Menyelesaikan tugas sekolah, portofolio, dan project kecil.'],
     ['Minat teknis', 'React, Laravel, MySQL, dan Android.'],
   ],
+}
+
+// Hobi yang tampil di section About.
+export const hobbies = [
+  { label: 'Coding', note: 'Setiap hari', icon: Code2 },
+  { label: 'Musik', note: 'Sambil ngoding', icon: Music2 },
+  { label: 'Main Game', note: 'Waktu luang', icon: Gamepad2 },
+  { label: 'Sepak Bola', note: 'Bareng teman', icon: Goal },
+]
+
+// Ditampilkan sebagai editor `profil.json` di section About.
+export const profileJson = {
+  status: 'Pelajar',
+  lokasi: 'Jakarta',
+  fokus: 'Web Dev',
+  goal: 'Full Stack Dev',
 }
 
 // Isi Linktree @hazwannn, satu per satu, dipakai di section Contact.
