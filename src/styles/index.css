@@ -1,0 +1,179 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================
+   Neutral editorial palette
+   Light: soft paper gray + ochre. Dark: warm graphite + brass.
+   Referensi dark: Linear (surface berlapis), Vercel (near-black
+   netral), Raycast (satu aksen hangat), shadcn zinc (skala netral).
+   Nama token "violet/blue/cyan" dipertahankan agar class lama tetap;
+   nilainya sekarang aksen brass, slate, dan sage yang desaturasi.
+   ============================================================ */
+:root {
+  /* Dark — graphite + brass */
+  --bg: 10 10 10;          /* #0A0A0A */
+  --panel: 18 18 17;       /* #121211 */
+  --card: 24 24 22;        /* #181816 */
+  --fg: 237 236 232;       /* #EDECE8 */
+  --muted: 158 156 149;    /* #9E9C95 */
+  --line: 250 248 242;     /* dipakai dengan opacity rendah */
+  --violet: 206 174 118;   /* #CEAE76 brass accent */
+  --blue: 148 163 179;     /* #94A3B3 slate */
+  --cyan: 155 179 160;     /* #9BB3A0 sage */
+
+  --orb-violet: 176 150 104;
+  --orb-blue: 126 130 138;
+  --orb-cyan: 124 140 126;
+  --ambient-a: 168 140 96;
+  --ambient-b: 118 122 132;
+  --ambient-c: 112 128 116;
+  --ambient-strength: 0.10;
+  --shadow-card: 0 30px 60px -30px rgba(0, 0, 0, 0.7);
+  --grid-opacity: 0.7;
+}
+
+:root[data-theme='light'] {
+  /* Light — soft paper gray + ochre */
+  --bg: 245 244 241;       /* #F5F4F1 */
+  --panel: 252 251 249;    /* #FCFBF9 */
+  --card: 255 255 255;     /* #FFFFFF */
+  --fg: 27 26 24;          /* #1B1A18 */
+  --muted: 108 105 97;     /* #6C6961 */
+  --line: 27 26 24;        /* soft warm border base */
+  --violet: 133 96 30;     /* #85601E deep ochre accent */
+  --blue: 79 99 117;       /* #4F6375 slate */
+  --cyan: 79 107 84;       /* #4F6B54 sage */
+
+  --orb-violet: 227 219 203;
+  --orb-blue: 214 214 211;
+  --orb-cyan: 212 220 212;
+  --ambient-a: 229 221 205;
+  --ambient-b: 220 219 216;
+  --ambient-c: 214 222 215;
+  --ambient-strength: 0.70;
+  --shadow-card: 0 18px 40px -24px rgba(27, 26, 24, 0.14);
+  --grid-opacity: 0.45;
+}
+
+/* Lenis mengambil alih smooth scroll; hindari dua perilaku scroll yang bertabrakan. */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
+.lenis.lenis-stopped { overflow: hidden; }
+
+html { background-color: rgb(var(--bg)); transition: background-color .3s ease; }
+body { @apply bg-bg text-fg font-sans antialiased overflow-x-hidden; }
+
+/* Tidak ada transisi pada paint pertama: warna tema langsung benar, tanpa flash. */
+html:not(.theme-ready) *, html:not(.theme-ready) *::before, html:not(.theme-ready) *::after { transition: none !important; }
+::selection { background: rgb(var(--violet)); color: rgb(var(--bg)); }
+:focus-visible { outline: 2px solid rgb(var(--violet)); outline-offset: 3px; }
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-track { background: rgb(var(--bg)); }
+::-webkit-scrollbar-thumb { background: rgb(var(--line) / 0.14); border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover { background: rgb(var(--violet) / 0.6); }
+
+.label { @apply font-mono text-[11px] uppercase tracking-[0.22em] text-muted; }
+.btn { @apply inline-flex items-center gap-2 rounded-md border border-line/20 px-5 py-3 text-sm font-medium transition-[color,background-color,border-color,transform,box-shadow] duration-300 ease-out; }
+.btn-solid { @apply btn bg-fg text-bg border-fg hover:bg-transparent hover:text-fg hover:shadow-lg hover:shadow-violet/10; }
+.btn-line { @apply btn text-fg hover:bg-fg hover:text-bg hover:shadow-lg hover:shadow-violet/10; }
+.ulink { background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size .3s; }
+.ulink:hover { background-size: 100% 1px; }
+.input { @apply w-full rounded-xl border border-line/15 bg-card/40 px-4 py-3.5 text-base outline-none transition focus:border-violet focus:ring-2 focus:ring-violet/10 md:rounded-md md:py-3 md:text-sm; }
+
+@layer components {
+  .glass { @apply border border-line/10 bg-panel/40 backdrop-blur-xl; }
+  .surface { @apply glass rounded-[1.5rem] shadow-2xl transition-colors duration-300; box-shadow: var(--shadow-card); }
+
+  /* Bento: kartu dengan sudut berbeda-beda supaya tidak terasa template. */
+  .bento-card {
+    @apply relative overflow-hidden border border-line/10 bg-panel/40 transition-[border-color,background-color,transform] duration-300 ease-out;
+    border-radius: 1.25rem;
+  }
+  .bento-card:hover { @apply border-violet/30 bg-panel/70; }
+
+  .rule { @apply h-px w-full bg-line/10; }
+}
+
+@layer utilities {
+  .bg-grid {
+    background-image:
+      linear-gradient(to right, rgb(var(--line) / 0.04) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(var(--line) / 0.04) 1px, transparent 1px);
+    background-size: 72px 72px;
+    opacity: var(--grid-opacity);
+    -webkit-mask-image: radial-gradient(ellipse 85% 65% at 50% 20%, #000 20%, transparent 100%);
+    mask-image: radial-gradient(ellipse 85% 65% at 50% 20%, #000 20%, transparent 100%);
+  }
+  .bg-vignette { background: radial-gradient(ellipse at center, transparent 42%, rgb(var(--bg) / 0.45) 100%); }
+  /* Satu kanvas warna untuk seluruh halaman. Titik-titik cahaya dibuat sangat
+     lebar dan saling menumpuk supaya tidak pernah terlihat sebagai blok. */
+  .page-canvas {
+    background:
+      radial-gradient(ellipse 90% 65% at 12% -8%, rgb(var(--ambient-a) / var(--ambient-strength)), rgb(var(--ambient-a) / 0) 64%),
+      radial-gradient(ellipse 75% 58% at 94% 6%, rgb(var(--ambient-b) / calc(var(--ambient-strength) * 0.8)), rgb(var(--ambient-b) / 0) 68%),
+      radial-gradient(ellipse 95% 68% at 48% 112%, rgb(var(--ambient-c) / calc(var(--ambient-strength) * 0.7)), rgb(var(--ambient-c) / 0) 72%),
+      linear-gradient(180deg, rgb(var(--bg)) 0%, rgb(var(--panel) / 0.32) 50%, rgb(var(--bg)) 100%);
+  }
+  /* Scrim navbar: memudar ke transparan, bukan bar dengan garis bawah. */
+  .nav-scrim::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 -3rem;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(to bottom, rgb(var(--bg) / 0.95) 0%, rgb(var(--bg) / 0.62) 58%, rgb(var(--bg) / 0) 100%);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    -webkit-mask-image: linear-gradient(to bottom, #000 0 55%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0 55%, transparent 100%);
+  }
+  /* Glow radial di belakang lanyard; tepinya melebur ke canvas. */
+  .hero-glow {
+    background: radial-gradient(ellipse 58% 52% at 58% 46%, rgb(var(--violet) / 0.12), rgb(var(--violet) / 0) 72%);
+  }
+  .grain {
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.42'/%3E%3C/svg%3E");
+  }
+  .text-balance { text-wrap: balance; }
+  .vertical-rl { writing-mode: vertical-rl; }
+}
+
+/* Transisi tema yang halus (250–350ms) setelah paint pertama. */
+html.theme-ready body,
+html.theme-ready .surface,
+html.theme-ready .bento-card,
+html.theme-ready .glass,
+html.theme-ready .input { transition-duration: .3s !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+/* ===== Enhancement layer: micro-interactions (tidak mengubah ukuran dasar) ===== */
+.btn svg { transition: transform .3s cubic-bezier(.22,1,.36,1); }
+.btn:hover svg:last-child { transform: translate(2px, -2px); }
+.btn:hover { transform: scale(1.02); }
+.btn:active { transform: scale(.98); }
+.ulink { transition: background-size .3s, color .3s; }
+a.ulink:hover svg { transform: translate(2px, -2px); }
+a.ulink svg { transition: transform .3s; }
+article:hover .font-display { color: rgb(var(--violet)); transition: color .3s; }
+li.group { transition: padding-left .35s cubic-bezier(.22,1,.36,1), background-color .3s; }
+li.group:hover { padding-left: .75rem; }
+
+/* ===== Mobile shell (desktop ≥768px tidak tersentuh) ===== */
+.mobile-nav {
+  transition: transform .3s cubic-bezier(.22,1,.36,1), opacity .2s ease;
+}
+/* Saat keyboard HP terbuka, bottom nav menyingkir supaya input tidak tertutup. */
+@media (max-width: 767px) {
+  button, a, .btn { -webkit-tap-highlight-color: transparent; }
+  .project-media { --project-card-h: clamp(220px, 66vw, 320px); }
+  body:has(.input:focus) .mobile-nav,
+  .mobile-nav.is-typing { transform: translateY(calc(100% + 1.5rem)); opacity: 0; pointer-events: none; }
+}
+@media (min-width: 768px) {
+  .project-media { --project-card-h: clamp(280px, 36vw, 420px); }
+}

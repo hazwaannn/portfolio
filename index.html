@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Hazwan Adji | Portofolio Pelajar SMK</title>
+    <meta name="description" content="Portofolio Hazwan Adji, pelajar SMK yang tertarik pada web development, React, Laravel, dan Android." />
+    <meta property="og:title" content="Hazwan Adji — Portofolio Pelajar SMK" />
+    <meta property="og:description" content="Portofolio pelajar SMK: skill, project, dan sertifikat di bidang web development." />
+    <meta name="theme-color" content="#0A0A0A" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23CEAE76'/><text x='16' y='22' font-size='16' text-anchor='middle' fill='%230A0A0A' font-family='monospace'>&lt;/&gt;</text></svg>" />
+
+    <!-- Terapkan theme SEBELUM CSS/React render: tidak ada flash dark/light saat load. -->
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('theme')
+          var theme = saved === 'dark' || saved === 'light'
+            ? saved
+            : (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+          document.documentElement.dataset.theme = theme
+          var meta = document.querySelector('meta[name="theme-color"]')
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#0A0A0A' : '#F5F4F1')
+        } catch (e) {
+          document.documentElement.dataset.theme = 'dark'
+        }
+      })()
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
