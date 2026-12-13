@@ -54,6 +54,13 @@ export const translations = {
       kicker: 'kenalan dulu',
       principle: '01 — Prinsip',
       photoAlt: 'Foto {name}',
+      archive: {
+        label: 'Arsip pribadi',
+        title: 'Tentang saya',
+        subtitle: 'Potret editorial',
+        caption: '2026',
+        index: 'No. 01',
+      },
       quote: 'Belajar hari ini, membangun esok hari.',
       intro: 'Saya Hazwan Adji, pelajar SMK yang sedang belajar web development, React, dan Laravel. Saya suka membuat hal sederhana yang bisa dipakai banyak orang.',
       facts: [
@@ -437,6 +444,13 @@ export const translations = {
       kicker: 'nice to meet you',
       principle: '01 — Principle',
       photoAlt: 'Photo of {name}',
+      archive: {
+        label: 'Personal archive',
+        title: 'About me',
+        subtitle: 'Editorial portrait',
+        caption: '2026',
+        index: 'No. 01',
+      },
       quote: 'Learn today, build tomorrow.',
       intro: 'I’m Hazwan Adji, a vocational high school student learning web development, React, and Laravel. I enjoy building simple things that many people can use.',
       facts: [

@@ -31,6 +31,16 @@
   --ambient-strength: 0.10;
   --shadow-card: 0 30px 60px -30px rgba(0, 0, 0, 0.7);
   --grid-opacity: 0.7;
+
+  /* Bingkai foto editorial About */
+  --archive-paper: 21 20 18;
+  --archive-paper-edge: 44 42 37;
+  --archive-ink: 237 234 226;
+  --archive-muted: 158 150 134;
+  --archive-line: 240 234 222;
+  --archive-mount: 236 230 218;
+  --archive-photo-ink: 32 30 26;
+  --archive-photo-muted: 112 104 90;
 }
 
 :root[data-theme='light'] {
@@ -54,6 +64,16 @@
   --ambient-strength: 0.70;
   --shadow-card: 0 18px 40px -24px rgba(27, 26, 24, 0.14);
   --grid-opacity: 0.45;
+
+  /* Bingkai foto editorial About */
+  --archive-paper: 238 232 220;
+  --archive-paper-edge: 219 212 198;
+  --archive-ink: 31 29 25;
+  --archive-muted: 110 103 90;
+  --archive-line: 31 29 25;
+  --archive-mount: 250 247 240;
+  --archive-photo-ink: 32 30 26;
+  --archive-photo-muted: 112 104 90;
 }
 
 /* Lenis mengambil alih smooth scroll; hindari dua perilaku scroll yang bertabrakan. */

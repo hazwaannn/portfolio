@@ -30,6 +30,12 @@ export const profile = {
   formEndpoint: contactEndpoint === 'mailto' ? '' : contactEndpoint, // backend Node/Vercel; kosong = fallback mailto (GitHub Pages)
 }
 
+// Foto editorial section About: versi terang & gelap mengikuti tema.
+export const aboutPortrait = {
+  light: asset('/assets/about/portrait-light.webp'),
+  dark: asset('/assets/about/portrait-dark.webp'),
+}
+
 // Hobi yang tampil di section About. Label diterjemahkan lewat `hobbies.items`.
 export const hobbies = [
   { id: 'coding', icon: Code2 },

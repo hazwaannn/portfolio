@@ -4,7 +4,7 @@ export default {
   theme: {
     extend: {
       colors: { bg: c('bg'), panel: c('panel'), card: c('card'), fg: c('fg'), muted: c('muted'), line: c('line'), violet: c('violet'), blue: c('blue'), cyan: c('cyan') },
-      fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'], display: ['"Space Grotesk"', 'Inter', 'sans-serif'], mono: ['"JetBrains Mono"', 'Consolas', 'monospace'] },
+      fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'], display: ['"Space Grotesk"', 'Inter', 'sans-serif'], serif: ['"Playfair Display"', 'Georgia', 'serif'], mono: ['"JetBrains Mono"', 'Consolas', 'monospace'] },
       keyframes: {
         float: { '0%,100%': { transform: 'translate3d(0,0,0)' }, '50%': { transform: 'translate3d(0,-12px,0)' } },
         sway: { '0%,100%': { transform: 'translate3d(0,0,0) rotate(-7deg)' }, '50%': { transform: 'translate3d(9px,-18px,0) rotate(7deg)' } },
