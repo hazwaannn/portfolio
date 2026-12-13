@@ -1,8 +1,9 @@
 import { useI18n } from '../i18n/LanguageProvider'
+import { asset } from '../lib/asset'
 
 const OPTIONS = [
-  { code: 'id', flag: '🇮🇩', short: 'ID' },
-  { code: 'en', flag: '🇬🇧', short: 'EN' },
+  { code: 'id', flag: asset('/images/flag-id.png'), short: 'ID' },
+  { code: 'en', flag: asset('/images/flag-gb.png'), short: 'EN' },
 ]
 
 // Segmented toggle minimalis: dua bahasa, bahasa aktif jelas, tidak memenuhi navbar.
@@ -30,7 +31,9 @@ export default function LanguageToggle() {
               active ? 'bg-fg text-bg' : 'text-muted hover:text-fg'
             }`}
           >
-            <span aria-hidden="true" className="text-[12px] leading-none">{flag}</span>
+            <span aria-hidden="true" className="shrink-0">
+              <img src={flag} alt="" width="128" height="128" decoding="async" className="h-[18px] w-[18px] rounded-full object-cover" />
+            </span>
             <span aria-hidden="true" className="font-mono tracking-wide">{short}</span>
           </button>
         )
