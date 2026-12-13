@@ -85,7 +85,7 @@ export const stack = [
 // `download` menandai project yang bisa diunduh langsung (mis. APK).
 export const projects = [
   { id: 'hazztify', title: 'Hazztify', category: 'Mobile App', year: '2026', variant: 'phone', image: asset('/assets/projects/hazztify.jpg'), stack: ['Android Studio', 'Android SDK', 'XML', 'Material Design'], source: profile.github, download: asset('/downloads/Hazztify.apk') },
-  { id: 'perpustakaan', title: 'Perpustakaan Sekolah', category: 'Web / API', year: '2025', variant: 'terminal', image: asset('/assets/projects/perpustakaan-sekolah.svg'), stack: ['Laravel', 'MySQL', 'Migration', 'Seeder'], source: profile.github, sim: 'perpustakaan' },
+  { id: 'perpustakaan', title: 'Perpustakaan Sekolah', category: 'Web / API', year: '2025', variant: 'terminal', image: asset('/assets/projects/perpustakaan-sekolah.svg'), stack: ['Laravel', 'MySQL', 'Migration', 'Seeder'], source: 'https://github.com/hazwaannn/perpustakaan-sekolah-hazwan', sim: 'perpustakaan' },
   { id: 'motion', title: 'Gestural Motion Controller', category: 'Python / Automation', year: '2026', variant: 'terminal', image: asset('/assets/projects/gestural-motion-controller.jpg'), stack: ['Python', 'MediaPipe Pose', 'OpenCV', 'PyDirectInput'], source: profile.github, sim: 'motion' },
 ]
 

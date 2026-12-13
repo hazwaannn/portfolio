@@ -119,7 +119,7 @@ export default function Projects() {
         <StoryProgress count={projects.length} rootRef={root} />
         <div className="space-y-14 md:space-y-32">{projects.map((p, i) => <Row key={p.title} p={p} i={i} onSim={setSim} />)}</div>
       </div>
-      <ProjectSimulator demo={sim} title={project ? t.projects.items[project.id]?.title : undefined} onClose={() => setSim(null)} />
+      <ProjectSimulator demo={sim} title={project ? t.projects.items[project.id]?.title : undefined} source={project?.source} onClose={() => setSim(null)} />
     </Section>
   )
 }

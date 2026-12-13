@@ -236,6 +236,7 @@ export const translations = {
         perpustakaan: 'Sistem perpustakaan · data contoh',
         motion: 'Motion controller · coba dengan kamera',
       },
+      source: 'Buka kode di GitHub',
     },
     demos: {
       perpustakaan: {
@@ -626,6 +627,7 @@ export const translations = {
         perpustakaan: 'Library system · sample data',
         motion: 'Motion controller · try it with your camera',
       },
+      source: 'Open source on GitHub',
     },
     demos: {
       perpustakaan: {
