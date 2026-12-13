@@ -13,11 +13,13 @@ export default function EditorialPortrait() {
   const src = theme === 'light' ? aboutPortrait.light : aboutPortrait.dark
 
   return (
+    // Animasi saat mount, bukan whileInView: clip-path awal bisa membuat
+    // IntersectionObserver menganggap elemen tak pernah terlihat, sehingga
+    // foto tertahan tersembunyi.
     <motion.div
-      initial={{ clipPath: 'inset(100% 0 0 0)', filter: 'blur(12px)' }}
-      whileInView={{ clipPath: 'inset(0% 0 0 0)', filter: 'blur(0px)' }}
-      viewport={{ once: true, amount: 0.2 }}
-      transition={{ duration: 1.05, ease: EASE }}
+      initial={{ opacity: 0, y: 24, filter: 'blur(10px)', scale: 0.99 }}
+      animate={{ opacity: 1, y: 0, filter: 'blur(0px)', scale: 1 }}
+      transition={{ duration: 0.9, ease: EASE }}
       className="relative lg:col-span-5 lg:row-span-2"
     >
       <div className="relative flex h-full flex-col overflow-hidden rounded-[1.25rem] border border-line/10 bg-[rgb(var(--archive-paper))] p-5 text-[rgb(var(--archive-ink))] shadow-[var(--shadow-card)] sm:p-6 lg:p-7">
