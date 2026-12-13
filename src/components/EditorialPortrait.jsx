@@ -36,8 +36,8 @@ export default function EditorialPortrait() {
               <img
                 src={src}
                 alt={fill(t.about.photoAlt, { name: profile.name })}
-                width="1200"
-                height="1500"
+                width="1638"
+                height="2048"
                 loading="eager"
                 decoding="async"
                 className="block aspect-[4/5] w-full object-cover"

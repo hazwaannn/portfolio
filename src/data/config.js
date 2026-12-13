@@ -32,8 +32,8 @@ export const profile = {
 
 // Foto editorial section About: versi terang & gelap mengikuti tema.
 export const aboutPortrait = {
-  light: asset('/assets/about/portrait-light.webp'),
-  dark: asset('/assets/about/portrait-dark.webp'),
+  light: asset('/images/IMG_6610.webp'),
+  dark: asset('/images/IMG_6609.webp'),
 }
 
 // Hobi yang tampil di section About. Label diterjemahkan lewat `hobbies.items`.
