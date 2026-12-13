@@ -3,8 +3,9 @@ import react from '@vitejs/plugin-react'
 import { contactApiPlugin } from './server/vitePlugin.js'
 
 export default defineConfig({
-  // Di GitHub Actions, VITE_BASE=/portfolio/ supaya aset benar di subfolder.
-  // Lokal tetap relatif sehingga dev/build/preview tidak berubah.
+  // Base relatif: satu build jalan di subfolder GitHub Pages (/portfolio/)
+  // maupun di akar domain sendiri (hazwanadji.my.id). Bisa dioverride
+  // lewat VITE_BASE bila perlu.
   base: process.env.VITE_BASE || './',
   plugins: [react(), contactApiPlugin()], // /api/contact aktif di dev & preview
   build: {

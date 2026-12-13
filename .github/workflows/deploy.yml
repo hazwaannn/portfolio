@@ -33,7 +33,8 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          VITE_BASE: /portfolio/
+          # Base relatif (default vite.config). Aset tetap benar di
+          # hazwaannn.github.io/portfolio/ maupun di domain sendiri.
           # GitHub Pages statis: form kontak memakai fallback mailto.
           VITE_CONTACT_ENDPOINT: mailto
 
