@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Heart, MessageCircle, Send, Smile, Trash2 } from 'lucide-react'
 import { profile } from '../data/config'
 import { useI18n } from '../i18n/LanguageProvider'
+import { changeLikes, createComment, deleteComment, fetchComments, hasPublicBackend } from '../lib/commentsApi'
 
 const STORE_KEY = 'portfolio:comments:v1'
 const NAME_KEY = 'portfolio:comment-name'
+const TOKEN_KEY = 'portfolio:comment-token'
+const MINE_KEY = 'portfolio:comment-mine:v1'
+const LIKED_KEY = 'portfolio:comment-liked:v1'
 const MAX = 280
 const EASE = [0.16, 1, 0.3, 1]
 const EMOJIS = ['🙂', '🔥', '👏', '❤️', '✨']
@@ -17,29 +21,61 @@ const AVATARS = [
   'bg-violet/10 text-violet',
 ]
 
-const seedComments = (text) => [
-  {
-    id: 'welcome',
-    name: profile.name,
-    text,
-    ts: Date.parse('2026-12-11T09:00:00+07:00'),
-    likes: 0,
-    liked: false,
-    owner: true,
-    mine: false,
-    replies: [],
-  },
-]
+const seedComment = (text) => ({
+  id: 'welcome',
+  name: profile.name,
+  text,
+  ts: Date.parse('2026-12-11T09:00:00+07:00'),
+  likes: 0,
+  liked: false,
+  owner: true,
+  mine: false,
+  replies: [],
+})
+
+const readJson = (key, fallback) => {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? JSON.parse(raw) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+const saveJson = (key, value) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    /* storage penuh atau diblokir */
+  }
+}
 
 const readComments = (seed) => {
-  try {
-    const raw = localStorage.getItem(STORE_KEY)
-    if (!raw) return seedComments(seed)
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed : seedComments(seed)
-  } catch {
-    return seedComments(seed)
+  const parsed = readJson(STORE_KEY, null)
+  return Array.isArray(parsed) ? parsed : [seedComment(seed)]
+}
+
+const fromRows = (rows, mineIds, likedIds) => {
+  const roots = []
+  const byId = new Map()
+  for (const row of rows || []) {
+    const item = {
+      id: row.id,
+      name: row.name,
+      text: row.text,
+      ts: Date.parse(row.created_at) || Date.now(),
+      likes: Number(row.likes) || 0,
+      liked: likedIds.has(row.id),
+      owner: false,
+      mine: mineIds.has(row.id),
+      replies: [],
+    }
+    byId.set(item.id, item)
+    const parent = row.parent_id ? byId.get(row.parent_id) : null
+    if (parent) parent.replies.push(item)
+    else roots.push(item)
   }
+  return roots
 }
 
 const uid = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : String(Date.now() + Math.random()))
@@ -92,7 +128,9 @@ const Action = ({ children, active = false, className = '', ...props }) => (
 export default function CommentBoard() {
   const { t, fill } = useI18n()
   const time = t.comment.time
-  const [comments, setComments] = useState(() => readComments(t.comment.seed))
+  const [comments, setComments] = useState(() =>
+    hasPublicBackend ? [seedComment(t.comment.seed)] : readComments(t.comment.seed),
+  )
   const [name, setName] = useState(() => {
     try {
       return localStorage.getItem(NAME_KEY) || ''
@@ -100,15 +138,61 @@ export default function CommentBoard() {
       return ''
     }
   })
+  const [token] = useState(() => {
+    try {
+      return localStorage.getItem(TOKEN_KEY) || uid()
+    } catch {
+      return uid()
+    }
+  })
+  const [mineIds, setMineIds] = useState(() => new Set(readJson(MINE_KEY, [])))
+  const [likedIds, setLikedIds] = useState(() => new Set(readJson(LIKED_KEY, [])))
   const [draft, setDraft] = useState('')
   const [error, setError] = useState('')
   const [mode, setMode] = useState('newest')
   const [replyTo, setReplyTo] = useState(null)
   const [replyDraft, setReplyDraft] = useState('')
   const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
   const listRef = useRef(null)
 
   useEffect(() => {
+    try {
+      localStorage.setItem(NAME_KEY, name.trim())
+      localStorage.setItem(TOKEN_KEY, token)
+    } catch {
+      /* abaikan */
+    }
+  }, [name, token])
+
+  const refresh = useCallback(async () => {
+    try {
+      const rows = await fetchComments()
+      setComments([seedComment(t.comment.seed), ...fromRows(rows, mineIds, likedIds)])
+    } catch (err) {
+      console.warn('[comments] gagal memuat komentar publik:', err)
+      setNotice(t.comment.syncError)
+    }
+  }, [mineIds, likedIds, t.comment.seed, t.comment.syncError])
+
+  useEffect(() => {
+    if (!hasPublicBackend) return
+    refresh()
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') refresh()
+    }, 15000)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [refresh])
+
+  useEffect(() => {
+    if (hasPublicBackend) return
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(comments))
     } catch {
@@ -117,20 +201,13 @@ export default function CommentBoard() {
   }, [comments])
 
   useEffect(() => {
-    try {
-      localStorage.setItem(NAME_KEY, name.trim())
-    } catch {
-      /* abaikan */
-    }
-  }, [name])
-
-  useEffect(() => {
+    if (hasPublicBackend) return
     const sync = (event) => {
       if (event.key === STORE_KEY) setComments(readComments(t.comment.seed))
     }
     addEventListener('storage', sync)
     return () => removeEventListener('storage', sync)
-  }, [])
+  }, [t.comment.seed])
 
   const total = useMemo(() => comments.reduce((n, c) => n + 1 + (c.replies?.length || 0), 0), [comments])
 
@@ -146,7 +223,7 @@ export default function CommentBoard() {
 
   const author = () => (name.trim() || t.comment.guest).slice(0, 24)
 
-  const publish = (event) => {
+  const publish = async (event) => {
     event.preventDefault()
     const text = draft.trim()
     if (!text) {
@@ -154,35 +231,108 @@ export default function CommentBoard() {
       return
     }
     const person = author()
-    const item = {
-      id: uid(),
-      name: person,
-      text: text.slice(0, MAX),
-      ts: Date.now(),
-      likes: 0,
-      liked: false,
-      owner: false,
-      mine: true,
-      replies: [],
+    const body = text.slice(0, MAX)
+    if (busy) return
+    setBusy(true)
+    if (hasPublicBackend) {
+      try {
+        const created = await createComment({ name: person, text: body, token })
+        if (!created?.id) throw new Error('ID komentar tidak diterima')
+        const next = new Set([...mineIds, created.id])
+        setMineIds(next)
+        saveJson(MINE_KEY, [...next])
+        setComments((prev) => [
+          ...prev,
+          {
+            id: created.id,
+            name: person,
+            text: body,
+            ts: Date.parse(created.created_at) || Date.now(),
+            likes: 0,
+            liked: false,
+            owner: false,
+            mine: true,
+            replies: [],
+          },
+        ])
+        setDraft('')
+        setError('')
+        setMode('newest')
+        setNotice(fill(t.comment.added, { name: person }))
+        requestAnimationFrame(() => listRef.current?.scrollTo({ top: 0, behavior: 'smooth' }))
+      } catch (err) {
+        console.warn('[comments] gagal mengirim komentar:', err)
+        setNotice(t.comment.syncError)
+      } finally {
+        setBusy(false)
+      }
+      return
     }
-    setComments((prev) => [item, ...prev])
+    setComments((prev) => [
+      {
+        id: uid(),
+        name: person,
+        text: body,
+        ts: Date.now(),
+        likes: 0,
+        liked: false,
+        owner: false,
+        mine: true,
+        replies: [],
+      },
+      ...prev,
+    ])
     setDraft('')
     setError('')
     setMode('newest')
     setNotice(fill(t.comment.added, { name: person }))
+    setBusy(false)
     requestAnimationFrame(() => listRef.current?.scrollTo({ top: 0, behavior: 'smooth' }))
   }
 
-  const reply = (event, parentId) => {
+  const reply = async (event, parentId) => {
     event.preventDefault()
     const text = replyDraft.trim()
-    if (!text) return
+    if (!text || busy) return
+    const body = text.slice(0, MAX)
+    setBusy(true)
+    if (hasPublicBackend) {
+      try {
+        const created = await createComment({ parentId, name: author(), text: body, token })
+        if (!created?.id) throw new Error('ID balasan tidak diterima')
+        const next = new Set([...mineIds, created.id])
+        setMineIds(next)
+        saveJson(MINE_KEY, [...next])
+        setComments((prev) =>
+          prev.map((c) =>
+            c.id === parentId
+              ? {
+                  ...c,
+                  replies: [
+                    ...(c.replies || []),
+                    { id: created.id, name: author(), text: body, ts: Date.parse(created.created_at) || Date.now(), mine: true },
+                  ],
+                }
+              : c,
+          ),
+        )
+        setReplyDraft('')
+        setReplyTo(null)
+        setNotice(t.comment.replyAdded)
+      } catch (err) {
+        console.warn('[comments] gagal mengirim balasan:', err)
+        setNotice(t.comment.syncError)
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
     setComments((prev) =>
       prev.map((c) =>
         c.id === parentId
           ? {
               ...c,
-              replies: [...(c.replies || []), { id: uid(), name: author(), text: text.slice(0, MAX), ts: Date.now(), mine: true }],
+              replies: [...(c.replies || []), { id: uid(), name: author(), text: body, ts: Date.now(), mine: true }],
             }
           : c,
       ),
@@ -190,15 +340,50 @@ export default function CommentBoard() {
     setReplyDraft('')
     setReplyTo(null)
     setNotice(t.comment.replyAdded)
+    setBusy(false)
   }
 
-  const toggleLike = (id) => {
+  const toggleLike = async (id) => {
+    const target = comments.find((c) => c.id === id)
+    if (!target) return
+    const delta = target.liked ? -1 : 1
+    const nextLiked = new Set(likedIds)
+    if (target.liked) nextLiked.delete(id)
+    else nextLiked.add(id)
+    setLikedIds(nextLiked)
+    saveJson(LIKED_KEY, [...nextLiked])
     setComments((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, liked: !c.liked, likes: Math.max(0, c.likes + (c.liked ? -1 : 1)) } : c)),
+      prev.map((c) => (c.id === id ? { ...c, liked: !c.liked, likes: Math.max(0, c.likes + delta) } : c)),
     )
+    if (!hasPublicBackend || id === 'welcome') return
+    try {
+      const likes = await changeLikes(id, delta)
+      if (typeof likes === 'number') {
+        setComments((prev) => prev.map((c) => (c.id === id ? { ...c, likes } : c)))
+      }
+    } catch (err) {
+      console.warn('[comments] gagal menyimpan suka:', err)
+      setLikedIds(likedIds)
+      saveJson(LIKED_KEY, [...likedIds])
+      setComments((prev) => prev.map((c) => (c.id === id ? { ...c, liked: target.liked, likes: target.likes } : c)))
+      setNotice(t.comment.syncError)
+    }
   }
 
-  const remove = (id) => {
+  const remove = async (id) => {
+    if (hasPublicBackend && id !== 'welcome') {
+      try {
+        await deleteComment(id, token)
+      } catch (err) {
+        console.warn('[comments] gagal menghapus komentar:', err)
+        setNotice(t.comment.syncError)
+        return
+      }
+      const next = new Set(mineIds)
+      next.delete(id)
+      setMineIds(next)
+      saveJson(MINE_KEY, [...next])
+    }
     setComments((prev) => prev.filter((c) => c.id !== id))
     setNotice(t.comment.deleted)
   }
@@ -292,7 +477,7 @@ export default function CommentBoard() {
             <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
               <Smile size={13} /> {t.comment.ctrlHint}
             </span>
-            <button type="submit" className="btn-solid min-h-[44px] disabled:opacity-50" disabled={!draft.trim()}>
+            <button type="submit" className="btn-solid min-h-[44px] disabled:opacity-50" disabled={!draft.trim() || busy}>
               <Send size={15} /> {t.comment.send}
             </button>
           </div>
@@ -368,7 +553,12 @@ export default function CommentBoard() {
                         </p>
 
                         <div className="mt-2 flex flex-wrap items-center gap-1">
-                          <Action active={c.liked} onClick={() => toggleLike(c.id)} aria-pressed={c.liked} aria-label={fill(t.comment.likeAria, { name: c.name })}>
+                          <Action
+                            active={c.liked}
+                            onClick={() => toggleLike(c.id)}
+                            aria-pressed={c.liked}
+                            aria-label={fill(t.comment.likeAria, { name: c.name })}
+                          >
                             <Heart size={15} className={c.liked ? 'fill-current' : ''} />
                             {c.likes > 0 ? c.likes : t.comment.like}
                           </Action>
@@ -425,7 +615,7 @@ export default function CommentBoard() {
                               type="submit"
                               aria-label={t.comment.replySendAria}
                               className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-fg text-bg transition hover:opacity-85 disabled:opacity-40"
-                              disabled={!replyDraft.trim()}
+                              disabled={!replyDraft.trim() || busy}
                             >
                               <Send size={15} />
                             </button>

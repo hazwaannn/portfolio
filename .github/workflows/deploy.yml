@@ -37,6 +37,9 @@ jobs:
           # hazwaannn.github.io/portfolio/ maupun di domain sendiri.
           # GitHub Pages statis: form kontak memakai fallback mailto.
           VITE_CONTACT_ENDPOINT: mailto
+          # Buku tamu publik (Supabase). Jika kosong, pakai fallback localStorage.
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

@@ -197,7 +197,7 @@ export const translations = {
       emojiAria: 'Tambah emoji {emoji}',
       ctrlHint: 'Ctrl + Enter untuk kirim',
       send: 'Kirim',
-      stored: 'Komentar disimpan di perangkat ini.',
+      stored: 'Komentar publik, terlihat oleh semua pengunjung.',
       newest: 'Terbaru',
       top: 'Terpopuler',
       live: 'langsung tampil',
@@ -217,6 +217,7 @@ export const translations = {
       added: 'Komentar dari {name} ditambahkan.',
       replyAdded: 'Balasan ditambahkan.',
       deleted: 'Komentar dihapus.',
+      syncError: 'Gagal menyinkronkan komentar publik. Coba lagi sebentar.',
       seed: 'Makasih sudah mampir! Kalau ada masukan, ide kolaborasi, atau mau sekadar say hi — tulis di bawah ya 👋',
       time: {
         justNow: 'baru saja',
@@ -588,7 +589,7 @@ export const translations = {
       emojiAria: 'Add emoji {emoji}',
       ctrlHint: 'Ctrl + Enter to send',
       send: 'Send',
-      stored: 'Comments are saved on this device.',
+      stored: 'Public comments, visible to everyone.',
       newest: 'Newest',
       top: 'Popular',
       live: 'live feed',
@@ -608,6 +609,7 @@ export const translations = {
       added: 'Comment from {name} added.',
       replyAdded: 'Reply added.',
       deleted: 'Comment deleted.',
+      syncError: 'Could not sync public comments. Please try again shortly.',
       seed: 'Thanks for stopping by! If you have feedback, a collaboration idea, or just want to say hi — leave a note below 👋',
       time: {
         justNow: 'just now',
