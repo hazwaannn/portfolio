@@ -19,6 +19,9 @@ create index if not exists comments_parent_id_idx on public.comments (parent_id)
 
 alter table public.comments enable row level security;
 
+grant usage on schema public to anon, authenticated;
+grant select, insert on table public.comments to anon, authenticated;
+
 drop policy if exists "comments are public to read" on public.comments;
 create policy "comments are public to read"
   on public.comments for select
