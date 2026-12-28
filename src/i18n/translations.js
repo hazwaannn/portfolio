@@ -5,8 +5,8 @@
 export const translations = {
   id: {
     meta: {
-      title: 'Hazwan Adji | Portofolio Pelajar SMK',
-      description: 'Portofolio Hazwan Adji, pelajar SMK yang tertarik pada web development, React, Laravel, dan Android.',
+      title: 'Hazwan Adji — Personal Portfolio',
+      description: 'Portfolio pribadi Hazwan Adji, pelajar SMK di Indonesia yang berfokus pada web development, React, Laravel, dan Android. Lihat proyek, keahlian, dan cara menghubungi Hazwan Adji.',
     },
     nav: {
       home: 'Beranda',
@@ -397,8 +397,8 @@ export const translations = {
 
   en: {
     meta: {
-      title: 'Hazwan Adji | Vocational High School Portfolio',
-      description: 'Portfolio of Hazwan Adji, a vocational high school student interested in web development, React, Laravel, and Android.',
+      title: 'Hazwan Adji — Personal Portfolio',
+      description: 'Personal portfolio of Hazwan Adji, a vocational high school student in Indonesia focused on web development, React, Laravel, and Android. Explore projects, skills, and ways to connect with Hazwan Adji.',
     },
     nav: {
       home: 'Home',

@@ -18,6 +18,8 @@ const readLang = () => {
   }
 }
 
+const CANONICAL = 'https://hazwanadji.my.id/'
+
 export function LanguageProvider({ children }) {
   const [lang, setLangState] = useState(readLang)
 
@@ -27,17 +29,23 @@ export function LanguageProvider({ children }) {
 
   useEffect(() => {
     const t = translations[lang]
+    const locale = lang === 'en' ? 'en_US' : 'id_ID'
     document.documentElement.lang = lang
     document.title = t.meta.title
 
-    const description = document.querySelector('meta[name="description"]')
-    if (description) description.setAttribute('content', t.meta.description)
+    const setMeta = (selector, attr, value) => {
+      const el = document.querySelector(selector)
+      if (el) el.setAttribute(attr, value)
+    }
 
-    const ogTitle = document.querySelector('meta[property="og:title"]')
-    if (ogTitle) ogTitle.setAttribute('content', t.meta.title)
-
-    const ogDescription = document.querySelector('meta[property="og:description"]')
-    if (ogDescription) ogDescription.setAttribute('content', t.meta.description)
+    setMeta('meta[name="description"]', 'content', t.meta.description)
+    setMeta('meta[property="og:title"]', 'content', t.meta.title)
+    setMeta('meta[property="og:description"]', 'content', t.meta.description)
+    setMeta('meta[property="og:locale"]', 'content', locale)
+    setMeta('meta[property="og:url"]', 'content', CANONICAL)
+    setMeta('meta[name="twitter:title"]', 'content', t.meta.title)
+    setMeta('meta[name="twitter:description"]', 'content', t.meta.description)
+    setMeta('link[rel="canonical"]', 'href', CANONICAL)
 
     try {
       localStorage.setItem(LANG_KEY, lang)
