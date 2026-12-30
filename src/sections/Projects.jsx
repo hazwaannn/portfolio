@@ -73,11 +73,15 @@ function Row({ p, i, onSim }) {
         <p className="mt-4 text-muted">{copy.desc}</p>
         <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-cyan">{p.stack.map((s) => <li key={s}>{s}</li>)}</ul>
         <div className="mt-6 flex flex-wrap gap-3">
-          {p.sim && (
+          {p.sim && (p.simUrl ? (
+            <a className="btn-solid" href={p.simUrl} target="_blank" rel="noreferrer">
+              <Play size={15} /> {t.projects.simCta}
+            </a>
+          ) : (
             <button type="button" className="btn-solid" onClick={() => onSim(p.sim)}>
               <Play size={15} /> {t.projects.simCta}
             </button>
-          )}
+          ))}
           {p.download && (
             <a className="btn-solid" href={p.download} download>
               <Download size={15} /> {t.projects.downloadCta}
@@ -86,7 +90,7 @@ function Row({ p, i, onSim }) {
           {p.demo && <a className="btn-solid" href={p.demo} target="_blank" rel="noreferrer">{t.projects.liveCta} <ArrowUpRight size={15} /></a>}
           {p.source && <a className="btn-line" href={p.source} target="_blank" rel="noreferrer"><FaGithub /> {t.projects.sourceCta}</a>}
         </div>
-        {p.sim && <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.18em] text-muted">{t.projects.simNote}</p>}
+        {p.sim && <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.18em] text-muted">{copy.simNote || t.projects.simNote}</p>}
         {p.download && <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.18em] text-muted">{copy.downloadNote || t.projects.downloadFallback}</p>}
       </div>
     </article>

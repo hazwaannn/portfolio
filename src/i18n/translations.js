@@ -126,6 +126,7 @@ export const translations = {
         perpustakaan: {
           title: 'Perpustakaan Sekolah',
           desc: 'Sistem perpustakaan untuk data buku, anggota, kategori, dan peminjaman, lengkap dengan migration, seeder, dan akun demo.',
+          simNote: 'Aplikasi perpustakaan online · terbuka di tab baru',
         },
         motion: {
           title: 'Gestural Motion Controller',
@@ -518,6 +519,7 @@ export const translations = {
         perpustakaan: {
           title: 'School Library',
           desc: 'A library system for books, members, categories, and loans, complete with migrations, seeders, and demo accounts.',
+          simNote: 'Online library app · opens in a new tab',
         },
         motion: {
           title: 'Gestural Motion Controller',
