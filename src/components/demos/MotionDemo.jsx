@@ -1,625 +1,1662 @@
-import { useEffect, useRef, useState } from 'react'
-import { motion } from 'framer-motion'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  ArrowLeft,
-  ArrowRight,
+  Activity,
   Camera,
   CameraOff,
-  Hand,
+  Keyboard,
+  Play,
   RotateCcw,
+  Save,
   Shield,
+  Square,
   Swords,
   Zap,
 } from 'lucide-react'
 import { useI18n } from '../../i18n/LanguageProvider'
+import {
+  DEFAULT_KEY_MAP,
+  GESTURE_IDS,
+  GESTURE_LABELS,
+  GestureEngine,
+  formatBinding,
+  makeSyntheticLandmarks,
+  parseBinding,
+} from './boxingGestureEngine'
+
+const MP_VERSION = '0.5.1675469404'
+const MP_CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/pose@${MP_VERSION}`
+
+const NEON = '#00FF88'
+const BG = '#070D0A'
+const PANEL = '#0E1713'
+const CARD = '#121F18'
+const BORDER = '#1E3D2C'
+const TEXT = '#E9FFF4'
+const MUTED = '#88B09B'
+const WARN = '#FFC857'
+const DANGER = '#FF5D73'
+
+const POSE_CONNECTIONS = [
+  [0, 1], [1, 2], [2, 3], [3, 7], [0, 4], [4, 5], [5, 6], [6, 8], [9, 10],
+  [11, 12], [11, 13], [13, 15], [15, 17], [15, 19], [15, 21], [17, 19],
+  [12, 14], [14, 16], [16, 18], [16, 20], [16, 22], [18, 20],
+  [11, 23], [12, 24], [23, 24],
+  [23, 25], [25, 27], [27, 29], [27, 31], [29, 31],
+  [24, 26], [26, 28], [28, 30], [28, 32], [30, 32],
+]
 
 const MAX_HP = 100
-const PUNCH_DAMAGE = 8
-const PUNCH_CD = 340
-const DODGE_CD = 620
-const DODGE_WINDOW = 450
+const PUNCH_DAMAGE = 12
+const HIT_DAMAGE = 11
+const DODGE_WINDOW_SEC = 0.45
+const BASE_POSE = { leftAngle: 115, rightAngle: 115, lean: 0, guard: false }
 
-const now = () => performance.now()
-const clock = () => new Date().toLocaleTimeString('id-ID', { hour12: false })
+let poseScriptPromise = null
+function loadPoseScript() {
+  if (typeof window !== 'undefined' && window.Pose) return Promise.resolve(window.Pose)
+  if (poseScriptPromise) return poseScriptPromise
+  poseScriptPromise = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      poseScriptPromise = null
+      reject(new Error('timeout loading pose.js'))
+    }, 25000)
+    const s = document.createElement('script')
+    s.src = `${MP_CDN}/pose.js`
+    s.crossOrigin = 'anonymous'
+    s.async = true
+    s.onload = () => {
+      clearTimeout(timer)
+      if (window.Pose) resolve(window.Pose)
+      else {
+        poseScriptPromise = null
+        reject(new Error('window.Pose missing after script load'))
+      }
+    }
+    s.onerror = () => {
+      clearTimeout(timer)
+      poseScriptPromise = null
+      reject(new Error('failed to load pose.js from CDN'))
+    }
+    document.head.appendChild(s)
+  })
+  return poseScriptPromise
+}
+
+const nowSec = () => performance.now() / 1000
 const rnd = (a, b) => a + Math.random() * (b - a)
+const clockText = () => new Date().toLocaleTimeString('id-ID', { hour12: false })
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 
-// Simulasi logika controller Python di browser: keputusan gesture yang sama
-// (punch, guard, dodge + cooldown/debounce) dipetakan ke pertandingan mini.
-// Kamera hanya opsional, memakai selisih frame sebagai pengganti MediaPipe.
+function lerpPose(a, b, u) {
+  const t = clamp(u, 0, 1)
+  const ease = t * t * (3 - 2 * t)
+  return {
+    leftAngle: a.leftAngle + (b.leftAngle - a.leftAngle) * ease,
+    rightAngle: a.rightAngle + (b.rightAngle - a.rightAngle) * ease,
+    lean: a.lean + (b.lean - a.lean) * ease,
+    guard: t < 0.5 ? a.guard : b.guard,
+  }
+}
+
+function buildTrack(gesture) {
+  if (gesture === 'left_punch') {
+    return [
+      { dur: 0.11, from: BASE_POSE, to: { ...BASE_POSE, leftAngle: 76 } },
+      { dur: 0.07, from: { ...BASE_POSE, leftAngle: 76 }, to: { ...BASE_POSE, leftAngle: 160 } },
+      { dur: 0.12, from: { ...BASE_POSE, leftAngle: 160 }, to: { ...BASE_POSE, leftAngle: 160 } },
+      { dur: 0.14, from: { ...BASE_POSE, leftAngle: 160 }, to: BASE_POSE },
+    ]
+  }
+  if (gesture === 'right_punch') {
+    return [
+      { dur: 0.11, from: BASE_POSE, to: { ...BASE_POSE, rightAngle: 76 } },
+      { dur: 0.07, from: { ...BASE_POSE, rightAngle: 76 }, to: { ...BASE_POSE, rightAngle: 160 } },
+      { dur: 0.12, from: { ...BASE_POSE, rightAngle: 160 }, to: { ...BASE_POSE, rightAngle: 160 } },
+      { dur: 0.14, from: { ...BASE_POSE, rightAngle: 160 }, to: BASE_POSE },
+    ]
+  }
+  if (gesture === 'dodge_left') {
+    return [
+      { dur: 0.09, from: BASE_POSE, to: { ...BASE_POSE, lean: 0.44 } },
+      { dur: 0.14, from: { ...BASE_POSE, lean: 0.44 }, to: { ...BASE_POSE, lean: 0.44 } },
+      { dur: 0.2, from: { ...BASE_POSE, lean: 0.44 }, to: BASE_POSE },
+    ]
+  }
+  if (gesture === 'dodge_right') {
+    return [
+      { dur: 0.09, from: BASE_POSE, to: { ...BASE_POSE, lean: -0.44 } },
+      { dur: 0.14, from: { ...BASE_POSE, lean: -0.44 }, to: { ...BASE_POSE, lean: -0.44 } },
+      { dur: 0.2, from: { ...BASE_POSE, lean: -0.44 }, to: BASE_POSE },
+    ]
+  }
+  return [
+    { dur: 0.09, from: BASE_POSE, to: { ...BASE_POSE, guard: true } },
+    { dur: 0.22, from: { ...BASE_POSE, guard: true }, to: { ...BASE_POSE, guard: true } },
+    { dur: 0.14, from: { ...BASE_POSE, guard: true }, to: BASE_POSE },
+  ]
+}
+
+function sampleTrack(trackState, t) {
+  if (!trackState) return null
+  let elapsed = t - trackState.start
+  for (let i = 0; i < trackState.segments.length; i += 1) {
+    const seg = trackState.segments[i]
+    if (elapsed <= seg.dur) return lerpPose(seg.from, seg.to, elapsed / seg.dur)
+    elapsed -= seg.dur
+  }
+  return null
+}
+
+function drawSkeleton(ctx, landmarks, w, h, glow = true) {
+  if (!landmarks || landmarks.length < 33) return
+  ctx.save()
+  if (glow) {
+    ctx.shadowColor = NEON
+    ctx.shadowBlur = 10
+  }
+  ctx.strokeStyle = NEON
+  ctx.lineWidth = 3
+  ctx.lineCap = 'round'
+  for (const [a, b] of POSE_CONNECTIONS) {
+    const pa = landmarks[a]
+    const pb = landmarks[b]
+    if (!pa || !pb) continue
+    if ((pa.visibility ?? 1) < 0.5 || (pb.visibility ?? 1) < 0.5) continue
+    ctx.beginPath()
+    ctx.moveTo((1 - pa.x) * w, pa.y * h)
+    ctx.lineTo((1 - pb.x) * w, pb.y * h)
+    ctx.stroke()
+  }
+  ctx.fillStyle = NEON
+  for (let i = 0; i < landmarks.length; i += 1) {
+    const p = landmarks[i]
+    if (!p || (p.visibility ?? 1) < 0.5) continue
+    // Titik wajah dikecilkan agar rapi seperti drawing_utils
+    const r = i < 11 ? 2 : i <= 22 ? 4 : 3.5
+    ctx.beginPath()
+    ctx.arc((1 - p.x) * w, p.y * h, r, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
 export default function MotionDemo() {
   const { t, fill } = useI18n()
   const m = t.demos.motion
-  const [phase, setPhase] = useState('ready') // ready | fight | win | lose
-  const [hp, setHp] = useState({ me: MAX_HP, foe: MAX_HP })
-  const [enemy, setEnemy] = useState('idle') // idle | windup | strike
-  const [pose, setPose] = useState('idle') // idle | punchL | punchR | dodgeL | dodgeR
-  const [guard, setGuard] = useState(false)
-  const [feedback, setFeedback] = useState(() => ({ text: m.feedback.idle, tone: 'neutral', key: 0 }))
-  const [log, setLog] = useState([])
-  const [cam, setCam] = useState('off') // off | starting | on | error | unsupported
-  const [meter, setMeter] = useState({ l: 0, r: 0, top: 0 })
 
-  const phaseRef = useRef('ready')
-  const hpRef = useRef({ me: MAX_HP, foe: MAX_HP })
-  const enemyRef = useRef('idle')
-  const guardRef = useRef(false)
-  const punchAt = useRef({ l: 0, r: 0 })
-  const dodgeUntil = useRef(0)
-  const dodgeAt = useRef(0)
-  const timers = useRef([])
-  const logId = useRef(0)
-  const actions = useRef({})
-  const videoRef = useRef(null)
-  const streamRef = useRef(null)
-  const rafRef = useRef(0)
-  const running = useRef(false)
-  const detect = useRef(null)
-
-  const addLog = (action, note) => {
-    const entry = { id: ++logId.current, time: clock(), action, note }
-    setLog((list) => [entry, ...list].slice(0, 7))
-  }
-
-  const say = (text, tone = 'neutral') =>
-    setFeedback((f) => ({ text, tone, key: f.key + 1 }))
-
-  const applyHp = (next) => {
-    hpRef.current = next
-    setHp(next)
-  }
-
-  const later = (fn, ms) => {
-    const id = setTimeout(fn, ms)
-    timers.current.push(id)
-  }
-
-  const clearTimers = () => {
-    timers.current.forEach(clearTimeout)
-    timers.current = []
-  }
-
-  const setGuardState = (value) => {
-    if (guardRef.current === value) return
-    guardRef.current = value
-    setGuard(value)
-  }
-
-  const endGame = (result) => {
-    phaseRef.current = result
-    setPhase(result)
-    setEnemy('idle')
-    setPose('idle')
-    setGuardState(false)
-    clearTimers()
-    say(result === 'win' ? m.feedback.win : m.feedback.lose, result === 'win' ? 'win' : 'hurt')
-    addLog('—', result === 'win' ? m.log.win : m.log.lose)
-  }
-
-  const punch = (side) => {
-    if (phaseRef.current !== 'fight') return
-    const t = now()
-    if (t - punchAt.current[side] < PUNCH_CD) return
-    punchAt.current[side] = t
-    addLog(side === 'r' ? m.log.leftClick : m.log.rightClick, side === 'r' ? m.log.rightHand : m.log.leftHand)
-    say(side === 'r' ? m.feedback.rightPunch : m.feedback.leftPunch, 'hit')
-    setPose(side === 'r' ? 'punchR' : 'punchL')
-    setTimeout(() => setPose('idle'), 170)
-
-    const next = { ...hpRef.current, foe: Math.max(0, hpRef.current.foe - PUNCH_DAMAGE) }
-    applyHp(next)
-    if (next.foe === 0) endGame('win')
-  }
-
-  const dodge = (dir) => {
-    if (phaseRef.current !== 'fight') return
-    const t = now()
-    if (t < dodgeAt.current) return
-    dodgeAt.current = t + DODGE_CD
-    // Kalau dodge ditekan saat lawan bersiap, beri jendela sampai pukulan mendarat.
-    dodgeUntil.current = t + (enemyRef.current === 'windup' ? 1000 : DODGE_WINDOW)
-    addLog(dir === 'l' ? 'A + Space' : 'D + Space', dir === 'l' ? m.log.leftDodge : m.log.rightDodge)
-    say(dir === 'l' ? m.feedback.leftDodge : m.feedback.rightDodge, 'dodge')
-    setPose(dir === 'l' ? 'dodgeL' : 'dodgeR')
-    setTimeout(() => setPose('idle'), 340)
-  }
-
-  const start = () => {
-    clearTimers()
-    applyHp({ me: MAX_HP, foe: MAX_HP })
-    phaseRef.current = 'fight'
-    setPhase('fight')
-    setEnemy('idle')
-    setPose('idle')
-    setGuardState(false)
-    setLog([])
-    say(m.feedback.fight, 'neutral')
-    addLog(m.log.sys, m.log.controllerOn)
-    scheduleEnemy()
-  }
-
-  const scheduleEnemy = () => {
-    later(() => {
-      if (phaseRef.current !== 'fight') return
-      setEnemy('windup')
-      later(() => resolveEnemy(), 640)
-    }, rnd(1800, 3200))
-  }
-
-  const resolveEnemy = () => {
-    if (phaseRef.current !== 'fight') return
-    setEnemy('strike')
-    if (now() < dodgeUntil.current) {
-      say(m.feedback.dodgeMiss, 'dodge')
-      addLog(m.log.dash, m.log.enemyMiss)
-    } else if (guardRef.current) {
-      say(m.feedback.guardBlock, 'guard')
-      addLog('F', m.log.guard)
-    } else {
-      const damage = 7 + Math.floor(Math.random() * 5)
-      const next = { ...hpRef.current, me: Math.max(0, hpRef.current.me - damage) }
-      applyHp(next)
-      say(fill(m.feedback.hit, { n: damage }), 'hurt')
-      addLog(m.log.dash, fill(m.log.hit, { n: damage }))
-      if (next.me === 0) {
-        endGame('lose')
-        return
-      }
-    }
-    later(() => {
-      if (phaseRef.current !== 'fight') return
-      setEnemy('idle')
-      scheduleEnemy()
-    }, 460)
-  }
-
-  actions.current = { punch, dodge, setGuardState }
-
-  useEffect(() => {
-    enemyRef.current = enemy
-  }, [enemy])
-
-  useEffect(() => () => {
-    clearTimers()
-    running.current = false
-    cancelAnimationFrame(rafRef.current)
-    streamRef.current?.getTracks().forEach((t) => t.stop())
-  }, [])
-
-  // Keyboard mengikuti key-map versi Python: J/K pukulan, F guard, A/D dodge.
-  useEffect(() => {
-    const down = (e) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
-      const k = e.key.toLowerCase()
-      if (k === 'j') { e.preventDefault(); punch('r') }
-      else if (k === 'k') { e.preventDefault(); punch('l') }
-      else if (k === 'f') { e.preventDefault(); setGuardState(true) }
-      else if (k === 'a') { e.preventDefault(); dodge('l') }
-      else if (k === 'd') { e.preventDefault(); dodge('r') }
-    }
-    const up = (e) => {
-      if (e.key.toLowerCase() === 'f') setGuardState(false)
-    }
-    document.addEventListener('keydown', down)
-    document.addEventListener('keyup', up)
-    return () => {
-      document.removeEventListener('keydown', down)
-      document.removeEventListener('keyup', up)
-    }
+  const [running, setRunning] = useState(false)
+  const [source, setSource] = useState('sim') // 'sim' | 'camera'
+  const [camStatus, setCamStatus] = useState('off') // off | starting | on | error | unsupported
+  const [mpStatus, setMpStatus] = useState('off') // off | loading | ready | error
+  const [banner, setBanner] = useState(() => ({ text: m.placeholder.idleBanner, tone: 'muted' }))
+  const [cameras, setCameras] = useState([])
+  const [selectedCam, setSelectedCam] = useState('')
+  const [autoDemo, setAutoDemo] = useState(true)
+  const [simFocus, setSimFocus] = useState(true)
+  const [draftMap, setDraftMap] = useState(() =>
+    Object.fromEntries(GESTURE_IDS.map((g) => [g, DEFAULT_KEY_MAP[g].join(',')])),
+  )
+  const [keyMap, setKeyMap] = useState(() => ({ ...DEFAULT_KEY_MAP }))
+  const [mapMsg, setMapMsg] = useState({ text: '', tone: 'muted' })
+  const [sens, setSens] = useState(1.0)
+  const [logs, setLogs] = useState([])
+  const [ui, setUi] = useState({
+    gesture: 'idle',
+    bodyDetected: false,
+    leftAngle: 0,
+    rightAngle: 0,
+    leftExt: 0,
+    rightExt: 0,
+    lean: 0,
+    counts: { left_punch: 0, right_punch: 0, block: 0, dodge_left: 0, dodge_right: 0 },
+    camFps: 0,
+    poseFps: 0,
+    holds: [],
+    pills: {},
+    hp: { me: MAX_HP, foe: MAX_HP },
+    phase: 'fight',
+    enemy: 'idle',
+    feedback: m.feedback.idle,
   })
 
-  // ===== Kamera (opsional): selisih frame → punch / guard / dodge =====
-  const startCamera = async () => {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setCam('unsupported')
-      return
-    }
-    setCam('starting')
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
-        audio: false,
-      })
-      streamRef.current = stream
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream
-        await videoRef.current.play()
-      }
-      setCam('on')
-      running.current = true
-      detect.current = {
-        prev: null,
-        last: 0,
-        smooth: { l: 0, r: 0, top: 0 },
-        meterAt: 0,
-        lastRFire: 0,
-        lastLFire: 0,
-        lastDodge: 0,
-        guardStreak: 0,
-        releaseStreak: 0,
-      }
-      rafRef.current = requestAnimationFrame(analyze)
-    } catch {
-      setCam('error')
-    }
+  // Refs untuk loop & state yang dibaca tanpa closure stale
+  const engineRef = useRef(null)
+  if (!engineRef.current) engineRef.current = new GestureEngine({ sensitivity: 1.0 })
+
+  const keyMapRef = useRef(keyMap)
+  keyMapRef.current = keyMap
+  const runningRef = useRef(false)
+  runningRef.current = running
+  const sourceRef = useRef(source)
+  sourceRef.current = source
+  const simFocusRef = useRef(simFocus)
+  simFocusRef.current = simFocus
+  const autoDemoRef = useRef(autoDemo)
+  autoDemoRef.current = autoDemo
+
+  const videoRef = useRef(null)
+  const canvasRef = useRef(null)
+  const streamRef = useRef(null)
+  const poseRef = useRef(null)
+  const rafRef = useRef(0)
+  const timersRef = useRef(new Set())
+  const logTimersRef = useRef(new Set())
+  const sessionRef = useRef(0)
+  const latestLmRef = useRef(null)
+  const trackRef = useRef(null)
+  const guardHeldRef = useRef(false)
+  const guardStartAtRef = useRef(0)
+  const nextAutoAtRef = useRef(0)
+  const logicalHoldsRef = useRef(new Set())
+  const physicalHoldsRef = useRef(new Set())
+  const pillFlashRef = useRef({}) // gesture -> { until, kind }
+  const mpOkRef = useRef(false)
+  const busyPoseRef = useRef(false)
+  const fpsRef = useRef({ frames: 0, poses: 0, winStart: nowSec(), cam: 0, pose: 0 })
+  const ringRef = useRef({
+    hp: { me: MAX_HP, foe: MAX_HP },
+    phase: 'fight',
+    enemy: 'idle',
+    nextAttackAt: nowSec() + 2.5,
+    windupUntil: 0,
+    dodgeUntil: 0,
+    feedback: m.feedback.idle,
+  })
+  const handlersRef = useRef({})
+  const logIdRef = useRef(0)
+  const mRef = useRef(m)
+  mRef.current = m
+
+  const later = (fn, ms) => {
+    const id = setTimeout(() => {
+      timersRef.current.delete(id)
+      fn()
+    }, ms)
+    timersRef.current.add(id)
+    return id
   }
 
-  const stopCamera = () => {
-    running.current = false
-    cancelAnimationFrame(rafRef.current)
-    streamRef.current?.getTracks().forEach((t) => t.stop())
-    streamRef.current = null
-    if (videoRef.current) videoRef.current.srcObject = null
-    setCam('off')
-    setMeter({ l: 0, r: 0, top: 0 })
-    setGuardState(false)
-  }
+  const clearAllTimers = useCallback(() => {
+    timersRef.current.forEach((id) => clearTimeout(id))
+    timersRef.current.clear()
+  }, [])
 
-  const analyze = (ts) => {
-    if (!running.current) return
-    rafRef.current = requestAnimationFrame(analyze)
-    const d = detect.current
-    if (!d) return
-    if (ts - d.last < 66) return
-    d.last = ts
-    const video = videoRef.current
-    if (!video || video.readyState < 2) return
+  const addLog = useCallback((text) => {
+    const id = ++logIdRef.current
+    setLogs((prev) => [{ id, time: clockText(), text }, ...prev].slice(0, 30))
+  }, [])
 
-    const W = 80
-    const H = 60
-    if (!d.canvas) {
-      d.canvas = document.createElement('canvas')
-      d.canvas.width = W
-      d.canvas.height = H
-      d.ctx = d.canvas.getContext('2d', { willReadFrequently: true })
-      d.gray = new Float32Array(W * H)
-    }
-    const { ctx, gray } = d
-    ctx.save()
-    ctx.scale(-1, 1)
-    ctx.drawImage(video, -W, 0, W, H)
-    ctx.restore()
-    const data = ctx.getImageData(0, 0, W, H).data
+  const clearCanvas = useCallback(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const ctx = canvas.getContext('2d')
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+  }, [])
 
-    let left = 0
-    let right = 0
-    let top = 0
-    let sumX = 0
-    let sumW = 0
-    for (let y = 0; y < H; y++) {
-      for (let x = 0; x < W; x++) {
-        const i = (y * W + x) * 4
-        const g = (data[i] + data[i + 1] + data[i + 2]) / 3
-        const idx = y * W + x
-        const diff = d.prev ? Math.abs(g - d.prev[idx]) : 0
-        gray[idx] = g
-        if (diff > 18) {
-          if (x < W / 2) left += diff
-          else right += diff
-          if (y < H / 3) top += diff
-          sumX += x * diff
-          sumW += diff
+  // ------------------------- Simulasi Input Controller (mapping, hold, fokus game) -------------------------
+  const handleEngineEvents = useCallback(
+    (events) => {
+      if (!events || !events.length) return
+      const focus = simFocusRef.current
+      const texts = mRef.current.logText
+      for (const ev of events) {
+        const { gesture, action } = ev
+        const binding = keyMapRef.current[gesture] || []
+        const pretty = formatBinding(binding)
+        const label = mRef.current.mapPanel.gestures[gesture] || gesture
+
+        if (action === 'hold_end') {
+          const hadLogical = logicalHoldsRef.current.has(gesture)
+          const hadPhysical = physicalHoldsRef.current.has(gesture)
+          logicalHoldsRef.current.delete(gesture)
+          physicalHoldsRef.current.delete(gesture)
+          if (hadPhysical) addLog(fill(texts.release, { keys: pretty, gesture: label }))
+          if (hadLogical) delete pillFlashRef.current[gesture]
+          continue
+        }
+
+        if (action === 'hold_start') {
+          logicalHoldsRef.current.add(gesture)
+          if (focus) {
+            physicalHoldsRef.current.add(gesture)
+            pillFlashRef.current[gesture] = { until: 0, kind: 'hold' }
+            addLog(fill(texts.hold, { keys: pretty, gesture: label }))
+          } else {
+            pillFlashRef.current[gesture] = { until: nowSec() + 0.4, kind: 'blocked' }
+            addLog(fill(texts.blocked, { gesture: label }))
+          }
+          continue
+        }
+
+        // action === 'press'
+        if (!focus) {
+          pillFlashRef.current[gesture] = { until: nowSec() + 0.4, kind: 'blocked' }
+          addLog(fill(texts.blocked, { gesture: label }))
+          continue
+        }
+
+        pillFlashRef.current[gesture] = { until: nowSec() + 0.26, kind: 'press' }
+        addLog(fill(texts.press, { keys: pretty, gesture: label }))
+
+        // Efek gameplay mini ring
+        const r = ringRef.current
+        if (r.phase === 'fight') {
+          if (gesture === 'left_punch' || gesture === 'right_punch') {
+            r.hp = { ...r.hp, foe: Math.max(0, r.hp.foe - PUNCH_DAMAGE) }
+            r.feedback = fill(mRef.current.feedback.punchHit, { n: PUNCH_DAMAGE })
+            if (r.hp.foe <= 0) {
+              r.phase = 'win'
+              r.enemy = 'idle'
+              r.feedback = mRef.current.feedback.win
+              addLog(mRef.current.logText.koWin)
+            }
+          } else if (gesture === 'dodge_left' || gesture === 'dodge_right') {
+            r.dodgeUntil = nowSec() + DODGE_WINDOW_SEC
+          }
         }
       }
+    },
+    [addLog, fill],
+  )
+
+  // ------------------------- Cleanup kamera / pose / timer -------------------------
+  const stopStreamsAndPose = useCallback(() => {
+    if (rafRef.current) cancelAnimationFrame(rafRef.current)
+    rafRef.current = 0
+    clearAllTimers()
+    logTimersRef.current.forEach((id) => clearTimeout(id))
+    logTimersRef.current.clear()
+
+    if (streamRef.current) {
+      try {
+        streamRef.current.getTracks().forEach((track) => track.stop())
+      } catch {
+        /* abaikan */
+      }
+      streamRef.current = null
     }
-    d.prev = Float32Array.from(gray)
-
-    const norm = (sum, count) => Math.min(1, sum / (count * 255) * 14)
-    const eL = norm(left, W * H * 0.5)
-    const eR = norm(right, W * H * 0.5)
-    const eTop = norm(top, W * H * 0.33)
-    d.smooth.l = d.smooth.l * 0.7 + eL * 0.3
-    d.smooth.r = d.smooth.r * 0.7 + eR * 0.3
-    d.smooth.top = d.smooth.top * 0.7 + eTop * 0.3
-
-    if (ts - d.meterAt > 140) {
-      d.meterAt = ts
-      setMeter({ l: d.smooth.l, r: d.smooth.r, top: d.smooth.top })
-    }
-
-    const act = actions.current
-    if (phaseRef.current !== 'fight') return
-
-    if (d.smooth.r > 0.14 && d.smooth.r > d.smooth.l * 1.15 && ts - d.lastRFire > 480) {
-      d.lastRFire = ts
-      act.punch('r')
-    } else if (d.smooth.l > 0.14 && d.smooth.l > d.smooth.r * 1.15 && ts - d.lastLFire > 480) {
-      d.lastLFire = ts
-      act.punch('l')
-    }
-
-    if (d.smooth.top > 0.11) {
-      d.guardStreak += 1
-      d.releaseStreak = 0
-      if (d.guardStreak >= 2) act.setGuardState(true)
-    } else {
-      d.releaseStreak += 1
-      d.guardStreak = 0
-      if (d.releaseStreak >= 4) act.setGuardState(false)
-    }
-
-    if (sumW > 20) {
-      const cx = sumX / sumW / W
-      if (Math.abs(cx - 0.5) > 0.27 && ts - d.lastDodge > 900) {
-        d.lastDodge = ts
-        act.dodge(cx < 0.5 ? 'l' : 'r')
+    if (videoRef.current) {
+      try {
+        videoRef.current.pause()
+        videoRef.current.srcObject = null
+      } catch {
+        /* abaikan */
       }
     }
+    if (poseRef.current) {
+      try {
+        poseRef.current.onResults(() => {})
+        poseRef.current.close()
+      } catch {
+        /* abaikan */
+      }
+      poseRef.current = null
+    }
+    mpOkRef.current = false
+    busyPoseRef.current = false
+    latestLmRef.current = null
+  }, [clearAllTimers])
+
+  const stopController = useCallback(
+    (silent = false) => {
+      sessionRef.current += 1
+      stopStreamsAndPose()
+      runningRef.current = false
+      setRunning(false)
+      setCamStatus('off')
+      setMpStatus('off')
+      engineRef.current.reset()
+      logicalHoldsRef.current.clear()
+      physicalHoldsRef.current.clear()
+      pillFlashRef.current = {}
+      trackRef.current = null
+      guardHeldRef.current = false
+      clearCanvas()
+      setUi((prev) => ({
+        ...prev,
+        gesture: 'idle',
+        bodyDetected: false,
+        leftAngle: 0,
+        rightAngle: 0,
+        leftExt: 0,
+        rightExt: 0,
+        lean: 0,
+        counts: { left_punch: 0, right_punch: 0, block: 0, dodge_left: 0, dodge_right: 0 },
+        camFps: 0,
+        poseFps: 0,
+        holds: [],
+        pills: {},
+      }))
+      if (!silent) {
+        setBanner({ text: mRef.current.placeholder.stoppedBanner, tone: 'ok' })
+        addLog(mRef.current.logText.stop)
+      }
+    },
+    [addLog, clearCanvas, stopStreamsAndPose],
+  )
+
+  // ------------------------- Loop rendering bersama -------------------------
+  const renderOverlayHud = (ctx, w, h, statusText, poseFps, camFps) => {
+    ctx.save()
+    ctx.shadowBlur = 0
+    ctx.font = 'bold 15px Consolas, monospace'
+    ctx.fillStyle = 'rgba(5, 9, 7, 0.7)'
+    ctx.fillRect(10, 10, Math.min(w - 20, 280), 30)
+    ctx.strokeStyle = 'rgba(0,255,136,0.35)'
+    ctx.lineWidth = 1
+    ctx.strokeRect(10, 10, Math.min(w - 20, 280), 30)
+    ctx.fillStyle = NEON
+    ctx.fillText(statusText, 18, 30)
+
+    ctx.font = '12px Consolas, monospace'
+    ctx.fillStyle = 'rgba(5, 9, 7, 0.7)'
+    ctx.fillRect(10, h - 32, 230, 24)
+    ctx.fillStyle = '#7CE8FF'
+    ctx.fillText(`Pose: ${poseFps.toFixed(0)} FPS | Cam: ${camFps.toFixed(0)}`, 16, h - 15)
+    ctx.strokeStyle = 'rgba(0, 255, 136, 0.3)'
+    ctx.strokeRect(4, 4, w - 8, h - 8)
+    ctx.restore()
   }
 
-  const arenaDown = useRef(null)
-  const onArenaDown = (e) => {
-    arenaDown.current = e.clientX
-  }
-  const onArenaUp = (e) => {
-    if (arenaDown.current == null) return
-    const dx = e.clientX - arenaDown.current
-    arenaDown.current = null
-    if (Math.abs(dx) > 36) dodge(dx < 0 ? 'l' : 'r')
-    else punch('r')
+  const drawSimBackground = (ctx, w, h, sourceText) => {
+    ctx.fillStyle = '#060D09'
+    ctx.fillRect(0, 0, w, h)
+    // Grid perspektif neon gelap
+    ctx.strokeStyle = 'rgba(0, 255, 136, 0.07)'
+    ctx.lineWidth = 1
+    for (let x = 0; x <= w; x += 40) {
+      ctx.beginPath()
+      ctx.moveTo(x, 0)
+      ctx.lineTo(x, h)
+      ctx.stroke()
+    }
+    for (let y = 0; y <= h; y += 40) {
+      ctx.beginPath()
+      ctx.moveTo(0, y)
+      ctx.lineTo(w, y)
+      ctx.stroke()
+    }
+    // Cincin ring bawah stick figure
+    ctx.strokeStyle = 'rgba(0, 255, 136, 0.28)'
+    ctx.beginPath()
+    ctx.ellipse(w / 2, h * 0.95, w * 0.24, h * 0.04, 0, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.fillStyle = 'rgba(0,255,136,0.08)'
+    ctx.fill()
+    ctx.fillStyle = 'rgba(0,255,136,0.55)'
+    ctx.font = '11px Consolas, monospace'
+    ctx.fillText(sourceText, w - ctx.measureText(sourceText).width - 16, h - 18)
   }
 
-  const playerX = pose === 'dodgeL' ? -28 : pose === 'dodgeR' ? 28 : 0
-  const tone = {
-    neutral: 'text-[#E9DCC4]',
-    hit: 'text-[#F3C969]',
-    guard: 'text-[#8FD3C0]',
-    dodge: 'text-[#93C5FD]',
-    hurt: 'text-[#FCA5A5]',
-    win: 'text-[#86EFAC]',
-  }[feedback.tone]
+  const startSimLoop = useCallback(
+    (session) => {
+      const canvas = canvasRef.current
+      if (!canvas) return
+      const ctx = canvas.getContext('2d')
+      const eng = engineRef.current
+      logicalHoldsRef.current.clear()
+      physicalHoldsRef.current.clear()
+      trackRef.current = null
+      guardHeldRef.current = false
+      nextAutoAtRef.current = nowSec() + 0.6
+      fpsRef.current = { frames: 0, poses: 0, winStart: nowSec(), cam: 0, pose: 0 }
+
+      const tick = () => {
+        if (sessionRef.current !== session || !runningRef.current) return
+        const now = nowSec()
+        const w = canvas.width
+        const h = canvas.height
+
+        // Auto-demo gerakan bila aktif dan tidak ada track / tombol tahan
+        if (autoDemoRef.current && !trackRef.current && !guardHeldRef.current && now >= nextAutoAtRef.current) {
+          const pool = ['left_punch', 'right_punch', 'block', 'dodge_left', 'dodge_right', 'left_punch']
+          const pick = pool[Math.floor(Math.random() * pool.length)]
+          handlersRef.current.runManual(pick, true)
+          nextAutoAtRef.current = now + rnd(1.1, 1.9)
+        }
+
+        let poseParams = sampleTrack(trackRef.current, now)
+        if (!poseParams) {
+          trackRef.current = null
+          poseParams = { ...BASE_POSE, guard: guardHeldRef.current }
+        } else if (guardHeldRef.current && trackRef.current?.kind !== 'punch') {
+          // Pertahankan guard bila tombol F masih ditekan
+          if (poseParams.leftAngle < 135 && poseParams.rightAngle < 135) poseParams.guard = true
+        }
+
+        const lm = makeSyntheticLandmarks(poseParams)
+        const events = eng.process(lm, now, lm)
+        handlersRef.current.handleEvents(events)
+
+        // Musuh AI mini ring
+        handlersRef.current.stepEnemy(now)
+
+        drawSimBackground(ctx, w, h, mRef.current.placeholder.simSourceTag)
+        drawSkeleton(ctx, lm, w, h)
+
+        fpsRef.current.frames += 1
+        fpsRef.current.poses += 1
+        const elapsed = now - fpsRef.current.winStart
+        if (elapsed >= 0.5) {
+          fpsRef.current.cam = fpsRef.current.frames / elapsed
+          fpsRef.current.pose = fpsRef.current.poses / elapsed
+          fpsRef.current.frames = 0
+          fpsRef.current.poses = 0
+          fpsRef.current.winStart = now
+        }
+
+        const label =
+          eng.metrics.currentGesture !== 'idle'
+            ? eng.metrics.currentGesture === 'block'
+              ? 'BLOCKING'
+              : GESTURE_LABELS[eng.metrics.currentGesture].toUpperCase()
+            : 'IDLE'
+        renderOverlayHud(ctx, w, h, label, fpsRef.current.pose, fpsRef.current.cam)
+        rafRef.current = requestAnimationFrame(tick)
+      }
+      rafRef.current = requestAnimationFrame(tick)
+    },
+    [],
+  )
+
+  const startCameraLoop = useCallback(
+    async (session, deviceId) => {
+      const mm = mRef.current
+      if (!navigator.mediaDevices?.getUserMedia) {
+        stopController(true)
+        setCamStatus('unsupported')
+        setBanner({ text: mm.cameraError.unsupported, tone: 'danger' })
+        addLog(mm.logText.camErr(mm.cameraError.unsupported))
+        return
+      }
+
+      setCamStatus('starting')
+      setMpStatus('loading')
+      setBanner({ text: mm.placeholder.openingCamera, tone: 'warn' })
+      addLog(mm.logText.camOpening)
+
+      let stream
+      try {
+        const baseVideo = { width: { ideal: 640 }, height: { ideal: 480 } }
+        const constraints = {
+          audio: false,
+          video: deviceId ? { ...baseVideo, deviceId: { exact: deviceId } } : { ...baseVideo, facingMode: 'user' },
+        }
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(constraints)
+        } catch (err) {
+          if (deviceId && (err.name === 'OverconstrainedError' || err.name === 'NotFoundError')) {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: baseVideo })
+          } else {
+            throw err
+          }
+        }
+      } catch (err) {
+        if (sessionRef.current !== session) return
+        let msg = mm.cameraError.generic
+        if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') msg = mm.cameraError.permission
+        else if (err?.name === 'NotFoundError' || err?.name === 'DevicesNotFoundError') msg = mm.cameraError.notFound
+        else if (err?.name === 'NotReadableError' || err?.name === 'TrackStartError') msg = mm.cameraError.busy
+        stopController(true)
+        setCamStatus('error')
+        setMpStatus('off')
+        setBanner({ text: msg, tone: 'danger' })
+        addLog(fill(mm.logText.camErr, { msg }))
+        return
+      }
+
+      if (sessionRef.current !== session) {
+        stream.getTracks().forEach((t) => t.stop())
+        return
+      }
+
+      streamRef.current = stream
+      const video = videoRef.current
+      video.srcObject = stream
+      try {
+        await video.play()
+      } catch {
+        /* autoplay dengan muted & playsInline seharusnya selalu diizinkan */
+      }
+      if (sessionRef.current !== session) return
+
+      // Daftar kamera lengkap (label tersedia setelah izin diberikan)
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices()
+        const vids = devices.filter((d) => d.kind === 'videoinput')
+        if (sessionRef.current === session) {
+          setCameras(vids.map((d, i) => ({ deviceId: d.deviceId, label: d.label || `${mm.buttons.cameraFallback} ${i + 1}` })))
+        }
+      } catch {
+        /* abaikan */
+      }
+
+      setCamStatus('on')
+      setBanner({ text: mm.placeholder.camLiveBanner, tone: 'ok' })
+      addLog(mm.logText.camOn)
+
+      const canvas = canvasRef.current
+      const ctx = canvas.getContext('2d')
+      const eng = engineRef.current
+      logicalHoldsRef.current.clear()
+      physicalHoldsRef.current.clear()
+      nextAutoAtRef.current = 0
+      fpsRef.current = { frames: 0, poses: 0, winStart: nowSec(), cam: 0, pose: 0 }
+
+      // Render loop kamera: menggambar video mirror + skeleton terakhir di setiap frame layar.
+      const renderTick = () => {
+        if (sessionRef.current !== session || !runningRef.current) return
+        const now = nowSec()
+        const w = canvas.width
+        const h = canvas.height
+        if (video.readyState >= 2) {
+          ctx.save()
+          ctx.translate(w, 0)
+          ctx.scale(-1, 1)
+          ctx.drawImage(video, 0, 0, w, h)
+          ctx.restore()
+          ctx.fillStyle = 'rgba(5, 9, 7, 0.28)'
+          ctx.fillRect(0, 0, w, h)
+          fpsRef.current.frames += 1
+        } else {
+          ctx.fillStyle = '#060D09'
+          ctx.fillRect(0, 0, w, h)
+        }
+        if (latestLmRef.current) drawSkeleton(ctx, latestLmRef.current, w, h)
+        handlersRef.current.stepEnemy(now)
+        const label = !eng.metrics.bodyDetected
+          ? 'NO BODY DETECTED'
+          : eng.metrics.currentGesture !== 'idle'
+            ? eng.metrics.currentGesture === 'block'
+              ? 'BLOCKING'
+              : GESTURE_LABELS[eng.metrics.currentGesture].toUpperCase()
+            : 'IDLE'
+        renderOverlayHud(ctx, w, h, label, fpsRef.current.pose, fpsRef.current.cam)
+        rafRef.current = requestAnimationFrame(renderTick)
+      }
+      rafRef.current = requestAnimationFrame(renderTick)
+
+      // Muat MediaPipe Pose JS secara lazy dari CDN versi pinned
+      try {
+        await loadPoseScript()
+        if (sessionRef.current !== session) return
+        const PoseCtor = window.Pose
+        const pose = new PoseCtor({
+          locateFile: (file) => `${MP_CDN}/${file}`,
+        })
+        // Simpan ke ref segera agar Stop/unmount bisa langsung close() walau frame pertama belum selesai.
+        poseRef.current = pose
+        pose.setOptions({
+          modelComplexity: 1,
+          smoothLandmarks: true,
+          enableSegmentation: false,
+          minDetectionConfidence: 0.6,
+          minTrackingConfidence: 0.6,
+          selfieMode: false, // tetap un-mirrored seperti aplikasi Python
+        })
+        pose.onResults((results) => {
+          if (sessionRef.current !== session) return
+          const lm = results.poseLandmarks || null
+          const wl = results.poseWorldLandmarks || null
+          latestLmRef.current = lm
+          const now = nowSec()
+          const events = eng.process(lm, now, wl)
+          if (events.length) handleEngineEvents(events)
+          fpsRef.current.poses += 1
+        })
+
+        // Verifikasi model bisa mengirim & memproses frame pertama sebelum menyatakan READY
+        setBanner({ text: mm.placeholder.mpLoadingBanner, tone: 'warn' })
+        await pose.send({ image: video })
+        if (sessionRef.current !== session || poseRef.current !== pose) {
+          try {
+            pose.close()
+          } catch {
+            /* abaikan */
+          }
+          return
+        }
+        mpOkRef.current = true
+        setMpStatus('ready')
+        setBanner({ text: mm.placeholder.camLiveBanner, tone: 'ok' })
+        addLog(mm.logText.mpReady)
+
+        // Loop inferensi terpisah yang mengirim frame baru hanya saat worker bebas
+        const sendLoop = async () => {
+          while (sessionRef.current === session && runningRef.current) {
+            if (video.readyState >= 2 && !busyPoseRef.current && !document.hidden) {
+              busyPoseRef.current = true
+              try {
+                await pose.send({ image: video })
+              } catch (err) {
+                if (sessionRef.current === session) {
+                  setMpStatus('error')
+                  setBanner({ text: mm.mpError, tone: 'danger' })
+                  addLog(fill(mm.logText.mpErr, { msg: String(err?.message || err) }))
+                  break
+                }
+              } finally {
+                busyPoseRef.current = false
+              }
+            }
+            await new Promise((resolve) => setTimeout(resolve, 12))
+          }
+        }
+        sendLoop()
+      } catch (err) {
+        if (sessionRef.current !== session) return
+        setMpStatus('error')
+        setBanner({ text: mm.mpError, tone: 'danger' })
+        addLog(fill(mm.logText.mpErr, { msg: String(err?.message || err) }))
+      }
+    },
+    [addLog, handleEngineEvents, stopController],
+  )
+
+  const startController = useCallback(
+    (nextSource, deviceIdOverride) => {
+      const sess = ++sessionRef.current
+      stopStreamsAndPose()
+      runningRef.current = true
+      setRunning(true)
+      sourceRef.current = nextSource
+      setSource(nextSource)
+      engineRef.current.reset()
+      engineRef.current.cfg.sensitivity = sens
+      logicalHoldsRef.current.clear()
+      physicalHoldsRef.current.clear()
+      pillFlashRef.current = {}
+      guardHeldRef.current = false
+      trackRef.current = null
+      ringRef.current = {
+        hp: { me: MAX_HP, foe: MAX_HP },
+        phase: 'fight',
+        enemy: 'idle',
+        nextAttackAt: nowSec() + 2.6,
+        windupUntil: 0,
+        dodgeUntil: 0,
+        feedback: mRef.current.feedback.fight,
+      }
+
+      if (nextSource === 'sim') {
+        setCamStatus('off')
+        setMpStatus('off')
+        setBanner({ text: mRef.current.placeholder.simRunningBanner, tone: 'ok' })
+        addLog(mRef.current.logText.startSim)
+        startSimLoop(sess)
+      } else {
+        const camId = deviceIdOverride !== undefined ? deviceIdOverride : selectedCam
+        startCameraLoop(sess, camId)
+      }
+    },
+    [addLog, sens, selectedCam, startCameraLoop, startSimLoop, stopStreamsAndPose],
+  )
+
+  const resetController = useCallback(() => {
+    engineRef.current.reset()
+    logicalHoldsRef.current.clear()
+    physicalHoldsRef.current.clear()
+    pillFlashRef.current = {}
+    trackRef.current = null
+    guardHeldRef.current = false
+    ringRef.current = {
+      hp: { me: MAX_HP, foe: MAX_HP },
+      phase: 'fight',
+      enemy: 'idle',
+      nextAttackAt: nowSec() + 2.4,
+      windupUntil: 0,
+      dodgeUntil: 0,
+      feedback: mRef.current.feedback.fight,
+    }
+    setUi((prev) => ({
+      ...prev,
+      counts: { left_punch: 0, right_punch: 0, block: 0, dodge_left: 0, dodge_right: 0 },
+      holds: [],
+      pills: {},
+      hp: { me: MAX_HP, foe: MAX_HP },
+      phase: 'fight',
+      enemy: 'idle',
+      feedback: mRef.current.feedback.fight,
+    }))
+    addLog(mRef.current.logText.reset)
+    setBanner({
+      text: runningRef.current ? mRef.current.placeholder.simRunningBanner : mRef.current.placeholder.idleBanner,
+      tone: runningRef.current ? 'ok' : 'muted',
+    })
+    if (!runningRef.current) {
+      setBanner({ text: mRef.current.placeholder.resetIdleBanner, tone: 'muted' })
+    }
+  }, [addLog])
+
+  // ------------------------- Kontrol manual / keyboard -> keyframe pose -------------------------
+  const runManual = useCallback(
+    (gesture, fromAuto = false) => {
+      if (!fromAuto && autoDemoRef.current) {
+        setAutoDemo(false)
+        autoDemoRef.current = false
+      }
+      if (!runningRef.current || sourceRef.current !== 'sim') {
+        handlersRef.current.start('sim')
+        // Beri waktu satu tick loop baru dibuat, lalu masukkan track
+        later(() => {
+          if (runningRef.current && sourceRef.current === 'sim') {
+            if (gesture === 'block') {
+              guardHeldRef.current = true
+              guardStartAtRef.current = nowSec()
+            } else {
+              trackRef.current = { kind: gesture.endsWith('punch') ? 'punch' : gesture, start: nowSec(), segments: buildTrack(gesture) }
+            }
+          }
+        }, 40)
+        return
+      }
+      if (gesture === 'block') {
+        guardHeldRef.current = true
+        guardStartAtRef.current = nowSec()
+        return
+      }
+      trackRef.current = {
+        kind: gesture.endsWith('punch') ? 'punch' : gesture,
+        start: nowSec(),
+        segments: buildTrack(gesture),
+      }
+    },
+    [],
+  )
+
+  const releaseManualBlock = useCallback(() => {
+    if (!guardHeldRef.current) return
+    const heldFor = nowSec() - guardStartAtRef.current
+    const minHold = 0.17 // pastikan klik singkat pun melewati block_activate_sec (0.08s)
+    const doRelease = () => {
+      guardHeldRef.current = false
+    }
+    if (heldFor >= minHold) doRelease()
+    else later(doRelease, (minHold - heldFor) * 1000)
+  }, [])
+
+  handlersRef.current = {
+    handleEvents: handleEngineEvents,
+    start: startController,
+    runManual,
+    releaseManualBlock,
+    stepEnemy: (now) => {
+      const r = ringRef.current
+      if (r.phase !== 'fight') return
+      if (r.enemy === 'idle' && now >= r.nextAttackAt) {
+        r.enemy = 'windup'
+        r.windupUntil = now + 0.85
+        r.feedback = mRef.current.ring.incoming
+      } else if (r.enemy === 'windup' && now >= r.windupUntil) {
+        r.enemy = 'strike'
+        r.windupUntil = now + 0.22
+        if (physicalHoldsRef.current.has('block')) {
+          r.feedback = mRef.current.feedback.guardBlock
+        } else if (now < r.dodgeUntil) {
+          r.feedback = mRef.current.feedback.dodgeMiss
+        } else {
+          r.hp = { ...r.hp, me: Math.max(0, r.hp.me - HIT_DAMAGE) }
+          r.feedback = fill(mRef.current.feedback.hit, { n: HIT_DAMAGE })
+          if (r.hp.me <= 0) {
+            r.phase = 'lose'
+            r.enemy = 'idle'
+            r.feedback = mRef.current.feedback.lose
+            addLog(mRef.current.logText.koLose)
+            return
+          }
+        }
+      } else if (r.enemy === 'strike' && now >= r.windupUntil) {
+        r.enemy = 'idle'
+        r.nextAttackAt = now + rnd(1.9, 2.8)
+      }
+    },
+  }
+
+  // ------------------------- UI sync berkala (12.5 Hz, ringan) -------------------------
+  useEffect(() => {
+    let mounted = true
+    const id = setInterval(() => {
+      if (!mounted) return
+      const eng = engineRef.current
+      const now = nowSec()
+      const pills = {}
+      for (const g of GESTURE_IDS) {
+        const fl = pillFlashRef.current[g]
+        if (physicalHoldsRef.current.has(g)) pills[g] = 'hold'
+        else if (fl && now < fl.until) pills[g] = fl.kind
+        else pills[g] = 'idle'
+      }
+      const r = ringRef.current
+      setUi({
+        gesture: eng.metrics.currentGesture,
+        bodyDetected: eng.metrics.bodyDetected,
+        leftAngle: eng.metrics.leftAngle,
+        rightAngle: eng.metrics.rightAngle,
+        leftExt: eng.metrics.leftExtension,
+        rightExt: eng.metrics.rightExtension,
+        lean: eng.metrics.leanRatio,
+        counts: { ...eng.metrics.counts },
+        camFps: fpsRef.current.cam,
+        poseFps: fpsRef.current.pose,
+        holds: Array.from(physicalHoldsRef.current),
+        pills,
+        hp: { ...r.hp },
+        phase: r.phase,
+        enemy: r.enemy,
+        feedback: r.feedback,
+      })
+    }, 80)
+    return () => {
+      mounted = false
+      clearInterval(id)
+    }
+  }, [])
+
+  // ------------------------- Fokus game simulasi: lepas tombol fisik saat Alt-Tab -------------------------
+  useEffect(() => {
+    if (simFocus) {
+      if (physicalHoldsRef.current.size !== logicalHoldsRef.current.size || logicalHoldsRef.current.size) {
+        let restored = false
+        for (const g of logicalHoldsRef.current) {
+          if (!physicalHoldsRef.current.has(g)) {
+            physicalHoldsRef.current.add(g)
+            restored = true
+          }
+        }
+        if (restored) addLog(m.logText.focusRestored)
+      }
+    } else {
+      physicalHoldsRef.current.clear()
+      if (logicalHoldsRef.current.size) addLog(m.logText.focusLostRelease)
+    }
+  }, [simFocus, addLog, m.logText.focusLostRelease, m.logText.focusRestored])
+
+  // ------------------------- Keyboard J/K/F/A/D -------------------------
+  useEffect(() => {
+    const pressedKeys = new Set()
+    const onDown = (e) => {
+      if (!runningRef.current || sourceRef.current !== 'sim') return
+      const tag = e.target?.tagName
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey || e.altKey) return
+      const k = e.key.toLowerCase()
+      if (pressedKeys.has(k) && k === 'f') return
+      if (k === 'j') {
+        pressedKeys.add(k)
+        e.preventDefault()
+        handlersRef.current.runManual('left_punch')
+      } else if (k === 'k') {
+        pressedKeys.add(k)
+        e.preventDefault()
+        handlersRef.current.runManual('right_punch')
+      } else if (k === 'f') {
+        pressedKeys.add(k)
+        e.preventDefault()
+        handlersRef.current.runManual('block')
+      } else if (k === 'a') {
+        pressedKeys.add(k)
+        e.preventDefault()
+        handlersRef.current.runManual('dodge_left')
+      } else if (k === 'd') {
+        pressedKeys.add(k)
+        e.preventDefault()
+        handlersRef.current.runManual('dodge_right')
+      }
+    }
+    const onUp = (e) => {
+      const k = e.key.toLowerCase()
+      pressedKeys.delete(k)
+      if (k === 'f') handlersRef.current.releaseManualBlock()
+    }
+    const onBlur = () => {
+      pressedKeys.clear()
+      handlersRef.current.releaseManualBlock()
+    }
+    window.addEventListener('keydown', onDown)
+    window.addEventListener('keyup', onUp)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      window.removeEventListener('keydown', onDown)
+      window.removeEventListener('keyup', onUp)
+      window.removeEventListener('blur', onBlur)
+    }
+  }, [])
+
+  // Mulai mode simulasi secara otomatis saat modal dibuka supaya langsung hidup tanpa izin kamera.
+  useEffect(() => {
+    handlersRef.current.start('sim')
+    return () => {
+      sessionRef.current += 1
+      runningRef.current = false
+      stopStreamsAndPose()
+    }
+  }, [stopStreamsAndPose])
+
+  // Saat bahasa diganti, reset teks banner default yang masih statis
+  useEffect(() => {
+    setBanner((b) => (runningRef.current ? b : { text: m.placeholder.idleBanner, tone: b.tone }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [m])
+
+  // ------------------------- Handler UI lain -------------------------
+  const onSourceChange = (next) => {
+    if (next === source && running) return
+    if (next === 'camera') {
+      setAutoDemo(false)
+      startController('camera')
+    } else {
+      startController('sim')
+    }
+  }
+
+  const onCameraSelect = (deviceId) => {
+    setSelectedCam(deviceId)
+    if (running && source === 'camera') startController('camera', deviceId)
+  }
+
+  const scanCameras = async () => {
+    if (!navigator.mediaDevices?.enumerateDevices) return
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices()
+      const vids = devices.filter((d) => d.kind === 'videoinput')
+      setCameras(vids.map((d, i) => ({ deviceId: d.deviceId, label: d.label || `${m.buttons.cameraFallback} ${i + 1}` })))
+      if (vids.length && !cameras.length && source === 'camera' && running) {
+        // Jika kamera belum aktif, coba nyalakan
+        startController('camera')
+      }
+    } catch {
+      setBanner({ text: m.cameraError.generic, tone: 'danger' })
+    }
+  }
+
+  const saveBindings = () => {
+    try {
+      const next = {}
+      for (const g of GESTURE_IDS) next[g] = parseBinding(draftMap[g])
+      setKeyMap(next)
+      setDraftMap(Object.fromEntries(GESTURE_IDS.map((g) => [g, next[g].join(',')])))
+      setMapMsg({ text: m.mapPanel.saved, tone: 'ok' })
+      addLog(m.mapPanel.saved)
+    } catch (err) {
+      setMapMsg({ text: fill(m.mapPanel.invalid, { msg: err?.message || String(err) }), tone: 'danger' })
+    }
+  }
+
+  const resetBindings = () => {
+    const next = {}
+    for (const g of GESTURE_IDS) {
+      next[g] = [...DEFAULT_KEY_MAP[g]]
+    }
+    setKeyMap(next)
+    setDraftMap(Object.fromEntries(GESTURE_IDS.map((g) => [g, next[g].join(',')])))
+    setMapMsg({ text: m.mapPanel.resetDefault, tone: 'muted' })
+  }
+
+  const onSensChange = (value) => {
+    const v = Number(value)
+    setSens(v)
+    engineRef.current.cfg.sensitivity = v
+  }
+
+  const restartRound = () => {
+    ringRef.current = {
+      hp: { me: MAX_HP, foe: MAX_HP },
+      phase: 'fight',
+      enemy: 'idle',
+      nextAttackAt: nowSec() + 2.0,
+      windupUntil: 0,
+      dodgeUntil: 0,
+      feedback: m.feedback.fight,
+    }
+  }
+
+  // ------------------------- Helper tampilan -------------------------
+  const bannerColor = { muted: MUTED, ok: NEON, warn: WARN, danger: DANGER }[banner.tone] || MUTED
+  const camChip =
+    camStatus === 'on' ? { text: m.chips.on, color: NEON } :
+      camStatus === 'starting' ? { text: m.chips.open, color: WARN } :
+        camStatus === 'error' || camStatus === 'unsupported' ? { text: m.chips.error, color: DANGER } :
+          { text: m.chips.off, color: MUTED }
+  const mpChip =
+    mpStatus === 'ready' ? { text: m.chips.ready, color: NEON } :
+      mpStatus === 'loading' ? { text: m.chips.loading, color: WARN } :
+        mpStatus === 'error' ? { text: m.chips.error, color: DANGER } :
+          { text: m.chips.off, color: MUTED }
+
+  const bigGesture = !running
+    ? m.gesturePanel.off
+    : ui.gesture === 'idle'
+      ? m.gesturePanel.idle
+      : ui.gesture === 'block'
+        ? m.gesturePanel.blocking
+        : m.gesturePanel.labels[ui.gesture] || ui.gesture.toUpperCase()
+
+  const pillStyle = (kind) => {
+    if (kind === 'hold' || kind === 'press') {
+      return { background: NEON, color: '#04150C', borderColor: NEON, boxShadow: '0 0 14px rgba(0,255,136,0.4)' }
+    }
+    if (kind === 'blocked') {
+      return { background: WARN, color: '#1B1300', borderColor: WARN, boxShadow: '0 0 12px rgba(255,200,87,0.35)' }
+    }
+    return { background: '#0B1610', color: MUTED, borderColor: BORDER }
+  }
+
+  const manualDisabled = running && source === 'camera'
+  const manualButtons = [
+    { id: 'left_punch', label: m.manualPanel.leftPunch, key: 'J', icon: Swords },
+    { id: 'right_punch', label: m.manualPanel.rightPunch, key: 'K', icon: Swords },
+    { id: 'block', label: m.manualPanel.holdBlock, key: 'F', icon: Shield },
+    { id: 'dodge_left', label: m.manualPanel.dodgeLeft, key: 'A', icon: Zap },
+    { id: 'dodge_right', label: m.manualPanel.dodgeRight, key: 'D', icon: Zap },
+  ]
 
   return (
-    <div className="bg-[#0B0A09] pb-4 text-[#F4EFE6]">
-      <div className="mx-auto grid max-w-5xl gap-4 p-4 lg:grid-cols-[1.12fr_0.88fr] lg:p-6">
-        <div className="min-w-0">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-[#A89A82]">{m.kicker}</p>
-              <h3 className="font-display text-lg font-semibold tracking-tight">{m.title}</h3>
-            </div>
-            <div className="flex items-center gap-2">
-              {phase === 'fight' && (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#3A3125] bg-[#17130E] px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.14em] text-[#D7B06A]">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#D7B06A]" /> {m.live}
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={start}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#D7B06A] px-3.5 text-[11px] font-semibold text-[#1A140A] transition hover:bg-[#E4C17F] active:scale-95"
-              >
-                {phase === 'ready' ? <Zap size={14} /> : <RotateCcw size={14} />}
-                {phase === 'ready' ? m.start : m.retry}
-              </button>
-            </div>
-          </div>
-
-          <div className="mb-2 grid grid-cols-2 gap-2.5">
-            {[
-              { label: m.you, value: hp.me, color: 'from-[#D7B06A] to-[#8A6A2E]' },
-              { label: m.opponent, value: hp.foe, color: 'from-[#F0857B] to-[#8C3A33]' },
-            ].map((bar) => (
-              <div key={bar.label} className="rounded-lg border border-[#2A241C] bg-[#14110D] px-2.5 py-2">
-                <div className="flex items-center justify-between font-mono text-[9px] uppercase tracking-[0.16em] text-[#A89A82]">
-                  <span>{bar.label}</span><span>{Math.round(bar.value)} HP</span>
-                </div>
-                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-black/60">
-                  <div className={`h-full rounded-full bg-gradient-to-r ${bar.color} transition-[width] duration-300`} style={{ width: `${bar.value}%` }} />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div
-            onPointerDown={onArenaDown}
-            onPointerUp={onArenaUp}
-            onPointerCancel={() => { arenaDown.current = null }}
-            className="relative h-[280px] touch-none select-none overflow-hidden rounded-2xl border border-[#2A241C] bg-[radial-gradient(circle_at_68%_30%,#2B2116_0%,#161210_55%,#0C0A08_100%)] sm:h-[320px]"
-            role="group"
-            aria-label={m.arenaAria}
-          >
-            <div aria-hidden className="absolute inset-x-0 bottom-0 h-2/5 bg-[repeating-linear-gradient(90deg,transparent_0_28px,rgba(215,176,106,0.08)_28px_29px),repeating-linear-gradient(0deg,transparent_0_28px,rgba(215,176,106,0.06)_28px_29px)]" />
-            <div aria-hidden className="absolute bottom-6 left-1/2 h-24 w-3/4 -translate-x-1/2 rounded-[50%] border border-[#D7B06A]/15" />
-
-            <motion.div
-              animate={{ x: playerX }}
-              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-              className="absolute bottom-8 left-[18%] -translate-x-1/2"
-            >
-              <div className={`relative grid h-16 w-16 place-items-center rounded-full border-2 shadow-[0_12px_30px_-8px_rgba(0,0,0,0.8)] transition-colors sm:h-20 sm:w-20 ${
-                guard ? 'border-[#8FD3C0] bg-[#12302A]' : 'border-[#6E5A39] bg-[#241C12]'
-              }`}>
-                {guard ? <Shield size={26} className="text-[#8FD3C0]" /> : <Hand size={26} className={pose.startsWith('punch') ? 'text-[#F3C969]' : 'text-[#D7B06A]'} />}
-                {pose.startsWith('punch') && (
-                  <motion.span
-                    initial={{ opacity: 0.9, scale: 0.6 }}
-                    animate={{ opacity: 0, scale: 1.7 }}
-                    transition={{ duration: 0.35 }}
-                    className="absolute inset-0 rounded-full border border-[#F3C969]"
-                  />
-                )}
-              </div>
-              <p className="mt-1.5 text-center font-mono text-[8px] uppercase tracking-[0.16em] text-[#8C7E68]">{m.you}</p>
-            </motion.div>
-
-            <motion.div
-              animate={
-                enemy === 'windup'
-                  ? { scale: [1, 1.05, 1], rotate: [0, -2, 2, 0] }
-                  : enemy === 'strike'
-                    ? { x: [0, -16, 0], scale: 1.06 }
-                    : { scale: 1, x: 0 }
-              }
-              transition={{ duration: enemy === 'strike' ? 0.32 : 0.6, repeat: enemy === 'windup' ? Infinity : 0 }}
-              className="absolute bottom-8 right-[16%] translate-x-1/2"
-            >
-              <div className={`relative grid h-20 w-20 place-items-center rounded-full border-2 shadow-[0_12px_30px_-8px_rgba(0,0,0,0.85)] transition-colors sm:h-24 sm:w-24 ${
-                enemy === 'strike' ? 'border-[#F0857B] bg-[#331412]' : enemy === 'windup' ? 'border-[#F3C969] bg-[#2A2113]' : 'border-[#5C4A32] bg-[#1D1710]'
-              }`}>
-                <Swords size={30} className={enemy === 'strike' ? 'text-[#F0857B]' : 'text-[#C9A469]'} />
-                {enemy === 'windup' && (
-                  <motion.span
-                    initial={{ scale: 0.85, opacity: 0.8 }}
-                    animate={{ scale: 1.35, opacity: 0 }}
-                    transition={{ duration: 0.6, repeat: Infinity }}
-                    className="absolute inset-0 rounded-full border border-[#F3C969]"
-                  />
-                )}
-              </div>
-              <p className="mt-1.5 text-center font-mono text-[8px] uppercase tracking-[0.16em] text-[#8C7E68]">{m.opponent}</p>
-            </motion.div>
-
-            {enemy === 'windup' && (
-              <div className="absolute inset-x-6 top-4">
-                <div className="mb-1 flex justify-between font-mono text-[8px] uppercase tracking-[0.16em] text-[#F3C969]">
-                  <span>{m.incoming}</span><span>{m.guardOrDodge}</span>
-                </div>
-                <div className="h-1 overflow-hidden rounded-full bg-black/50">
-                  <motion.div
-                    initial={{ width: '0%' }}
-                    animate={{ width: '100%' }}
-                    transition={{ duration: 0.64, ease: 'linear' }}
-                    className="h-full rounded-full bg-[#F3C969]"
-                  />
-                </div>
-              </div>
-            )}
-
-            <motion.p
-              key={feedback.key}
-              initial={{ opacity: 0, y: 8, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              className={`absolute inset-x-4 top-1/2 -translate-y-1/2 text-center font-display text-xl font-semibold tracking-tight drop-shadow-lg sm:text-2xl ${tone}`}
-            >
-              {feedback.text}
-            </motion.p>
-
-            {(phase === 'win' || phase === 'lose') && (
-              <div className="absolute inset-0 grid place-items-center bg-black/55 backdrop-blur-[2px]">
-                <div className="text-center">
-                  <p className={`font-display text-2xl font-semibold ${phase === 'win' ? 'text-[#86EFAC]' : 'text-[#FCA5A5]'}`}>
-                    {phase === 'win' ? m.koWin : m.koLose}
-                  </p>
-                  <button type="button" onClick={start} className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#D7B06A] px-4 text-[11px] font-semibold text-[#1A140A]">
-                    <RotateCcw size={14} /> {m.restartRound}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="mt-3 grid grid-cols-3 gap-2">
-            <button type="button" onClick={() => punch('l')} className="flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-xl border border-[#332B20] bg-[#17130E] text-[#E9DCC4] transition active:scale-95">
-              <Swords size={15} className="text-[#C9A469]" />
-              <span className="text-[10px] font-medium">{m.punchLeft}</span>
-              <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-[#8C7E68]">M2 · K</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={guard}
-              onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); setGuardState(true) }}
-              onPointerUp={() => setGuardState(false)}
-              onPointerLeave={() => setGuardState(false)}
-              onPointerCancel={() => setGuardState(false)}
-              onContextMenu={(e) => e.preventDefault()}
-              className={`flex min-h-[54px] touch-none flex-col items-center justify-center gap-0.5 rounded-xl border transition active:scale-95 ${
-                guard ? 'border-[#8FD3C0] bg-[#12302A] text-[#8FD3C0]' : 'border-[#332B20] bg-[#17130E] text-[#E9DCC4]'
-              }`}
-            >
-              <Shield size={15} />
-              <span className="text-[10px] font-medium">{m.holdGuard}</span>
-              <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-[#8C7E68]">F</span>
-            </button>
-            <button type="button" onClick={() => punch('r')} className="flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-xl border border-[#332B20] bg-[#17130E] text-[#E9DCC4] transition active:scale-95">
-              <Swords size={15} className="text-[#C9A469]" />
-              <span className="text-[10px] font-medium">{m.punchRight}</span>
-              <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-[#8C7E68]">M1 · J</span>
-            </button>
-          </div>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => dodge('l')} className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#332B20] bg-[#14110D] text-[10px] font-medium text-[#B9C7E8] transition active:scale-95">
-              <ArrowLeft size={14} /> {m.dodgeLeft} <span className="font-mono text-[8px] text-[#7E849A]">A + Space</span>
-            </button>
-            <button type="button" onClick={() => dodge('r')} className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#332B20] bg-[#14110D] text-[10px] font-medium text-[#B9C7E8] transition active:scale-95">
-              {m.dodgeRight} <span className="font-mono text-[8px] text-[#7E849A]">D + Space</span> <ArrowRight size={14} />
-            </button>
-          </div>
+    <div className="p-3 sm:p-5" style={{ background: BG, color: TEXT }}>
+      {/* Header + status chips ala GUI Python */}
+      <div
+        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-3.5 sm:p-4"
+        style={{ background: PANEL, borderColor: BORDER }}
+      >
+        <div>
+          <p className="font-display text-base font-bold tracking-wide sm:text-lg" style={{ color: NEON }}>
+            {m.brand}
+          </p>
+          <p className="font-mono text-[11px]" style={{ color: MUTED }}>
+            {m.subtitle}
+          </p>
         </div>
+        <div className="flex flex-wrap gap-2 font-mono text-[11px] font-semibold">
+          <span className="rounded-lg border px-2.5 py-1.5" style={{ borderColor: BORDER, background: '#0B1610', color: camChip.color }}>
+            {m.chips.camera}: {camChip.text}
+          </span>
+          <span className="rounded-lg border px-2.5 py-1.5" style={{ borderColor: BORDER, background: '#0B1610', color: mpChip.color }}>
+            {m.chips.mediaPipe}: {mpChip.text}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSimFocus((v) => !v)}
+            title={m.systemPanel.focusHint}
+            className="rounded-lg border px-2.5 py-1.5 transition hover:brightness-125"
+            style={{
+              borderColor: simFocus ? BORDER : WARN,
+              background: '#0B1610',
+              color: !running ? MUTED : simFocus ? NEON : WARN,
+            }}
+          >
+            {m.chips.focus}: {!running ? m.chips.standby : simFocus ? m.chips.focused : m.chips.unfocused}
+          </button>
+          <span className="rounded-lg border px-2.5 py-1.5" style={{ borderColor: BORDER, background: '#0B1610', color: running ? NEON : MUTED }}>
+            {m.chips.fps}: {ui.camFps.toFixed(0)}/{ui.poseFps.toFixed(0)}
+          </span>
+        </div>
+      </div>
 
-        <aside className="min-w-0 space-y-3">
-          <div className="overflow-hidden rounded-2xl border border-[#2A241C] bg-[#12100C]">
-            <div className="relative aspect-video bg-black">
-              <video ref={videoRef} muted playsInline className={`h-full w-full object-cover transition-opacity duration-300 ${cam === 'on' ? 'opacity-100' : 'opacity-0'}`} />
-              {cam !== 'on' && (
-                <div className="absolute inset-0 grid place-items-center px-4 text-center">
-                  <div>
-                    <span className="mx-auto grid h-10 w-10 place-items-center rounded-full border border-[#3A3125] bg-[#17130E] text-[#C9A469]">
-                      <Camera size={17} />
-                    </span>
-                    <p className="mt-2 text-[11px] text-[#B5A991]">
-                      {cam === 'starting' && m.camera.starting}
-                      {cam === 'error' && m.camera.error}
-                      {cam === 'unsupported' && m.camera.unsupported}
-                      {cam === 'off' && m.camera.off}
-                    </p>
+      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+        {/* ================= KIRI: Area utama ================= */}
+        <div className="space-y-3">
+          <div className="rounded-2xl border p-3" style={{ background: PANEL, borderColor: BORDER }}>
+            <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl" style={{ background: '#050907' }}>
+              <canvas ref={canvasRef} width={640} height={480} className="h-full w-full object-contain" aria-label={m.arenaAria} />
+              <video ref={videoRef} playsInline muted className="hidden" />
+
+              {!running && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center" style={{ background: 'rgba(5,9,7,0.88)' }}>
+                  <CameraOff size={34} style={{ color: NEON }} />
+                  <p className="font-display text-lg font-semibold">{m.placeholder.idleTitle}</p>
+                  <p className="max-w-md text-xs leading-relaxed" style={{ color: MUTED }}>
+                    {m.placeholder.idleBody}
+                  </p>
+                  <div className="mt-1 flex flex-wrap justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => startController('sim')}
+                      className="rounded-lg px-4 py-2 text-xs font-bold transition hover:brightness-110"
+                      style={{ background: NEON, color: '#04150C' }}
+                    >
+                      ▶ {m.placeholder.startSim}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startController('camera')}
+                      className="rounded-lg border px-4 py-2 text-xs font-bold transition hover:bg-white/5"
+                      style={{ borderColor: NEON, color: NEON }}
+                    >
+                      <Camera size={14} className="mr-1.5 inline" />
+                      {m.placeholder.startCam}
+                    </button>
                   </div>
                 </div>
               )}
-              {cam === 'on' && (
-                <div aria-hidden className="pointer-events-none absolute inset-0">
-                  <div className="absolute inset-0 bg-[linear-gradient(rgba(0,0,0,0)_0,rgba(0,0,0,0)_calc(100%-1px),rgba(143,211,192,0.14)_100%)] bg-[length:100%_18px]" />
-                  <span className="absolute left-2 top-2 flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.14em] text-[#8FD3C0]">
-                    <span className="h-1 w-1 animate-pulse rounded-full bg-[#8FD3C0]" /> motion
-                  </span>
+
+              {running && source === 'camera' && camStatus === 'starting' && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center" style={{ background: 'rgba(5,9,7,0.8)' }}>
+                  <span className="h-8 w-8 animate-spin rounded-full border-2 border-[#00FF88]/30 border-t-[#00FF88]" />
+                  <p className="font-mono text-xs" style={{ color: NEON }}>
+                    {m.placeholder.openingCamera}
+                  </p>
                 </div>
               )}
             </div>
-            <div className="flex items-center justify-between gap-2 px-3 py-2.5">
+
+            <p className="mt-2.5 px-1 text-xs" style={{ color: bannerColor }}>
+              {banner.text}
+            </p>
+
+            {/* Bar Start / Stop / Reset / Sumber */}
+            <div className="mt-2 flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={cam === 'on' || cam === 'starting' ? stopCamera : startCamera}
-                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 text-[10px] font-medium transition active:scale-95 ${
-                  cam === 'on' ? 'border border-[#3A3125] bg-[#17130E] text-[#E9DCC4]' : 'bg-[#D7B06A] text-[#1A140A]'
-                }`}
+                disabled={running}
+                onClick={() => startController(source)}
+                className="flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-xs font-bold transition enabled:hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+                style={{ background: NEON, color: '#04150C' }}
               >
-                {cam === 'on' ? <CameraOff size={13} /> : <Camera size={13} />}
-                {cam === 'on' ? m.camera.disable : cam === 'starting' ? m.camera.opening : m.camera.enable}
+                <Play size={14} /> {m.buttons.start}
               </button>
-              <div className="flex items-center gap-2 font-mono text-[8px] uppercase tracking-[0.14em] text-[#8C7E68]">
-                <span>{m.camera.left}</span>
-                <span className="relative h-1 w-10 overflow-hidden rounded-full bg-black/60">
-                  <span className="absolute inset-y-0 left-0 rounded-full bg-[#93C5FD]" style={{ width: `${Math.round(meter.l * 100)}%` }} />
-                </span>
-                <span>{m.camera.right}</span>
-                <span className="relative h-1 w-10 overflow-hidden rounded-full bg-black/60">
-                  <span className="absolute inset-y-0 left-0 rounded-full bg-[#F3C969]" style={{ width: `${Math.round(meter.r * 100)}%` }} />
+              <button
+                type="button"
+                disabled={!running}
+                onClick={() => stopController()}
+                className="flex items-center gap-1.5 rounded-lg border px-3.5 py-2.5 text-xs font-bold transition enabled:hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+                style={{ borderColor: BORDER, background: '#1B2A22', color: TEXT }}
+              >
+                <Square size={13} /> {m.buttons.stop}
+              </button>
+              <button
+                type="button"
+                onClick={resetController}
+                className="flex items-center gap-1.5 rounded-lg border px-3.5 py-2.5 text-xs font-bold transition hover:bg-[#1B2A22]"
+                style={{ borderColor: NEON, color: NEON, background: 'transparent' }}
+              >
+                <RotateCcw size={13} /> {m.buttons.reset}
+              </button>
+
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                <div className="flex overflow-hidden rounded-lg border" style={{ borderColor: BORDER }}>
+                  {['sim', 'camera'].map((s) => {
+                    const active = source === s
+                    return (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => onSourceChange(s)}
+                        className="px-3 py-2 text-[11px] font-semibold transition"
+                        style={{
+                          background: active ? '#1D4A33' : '#0B1610',
+                          color: active ? NEON : MUTED,
+                        }}
+                      >
+                        {s === 'sim' ? m.sources.sim : m.sources.camera}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {source === 'camera' && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t pt-2.5" style={{ borderColor: BORDER }}>
+                <Camera size={14} style={{ color: MUTED }} />
+                <select
+                  value={selectedCam}
+                  onChange={(e) => onCameraSelect(e.target.value)}
+                  className="min-w-0 flex-1 rounded-lg border px-2.5 py-2 font-mono text-[11px] outline-none"
+                  style={{ background: '#0B1610', borderColor: BORDER, color: TEXT }}
+                  aria-label={m.buttons.cameraFallback}
+                >
+                  <option value="">{m.buttons.defaultCamera}</option>
+                  {cameras.map((c) => (
+                    <option key={c.deviceId || c.label} value={c.deviceId}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={scanCameras}
+                  className="rounded-lg border px-3 py-2 text-[11px] font-semibold hover:bg-white/5"
+                  style={{ borderColor: BORDER, color: MUTED }}
+                >
+                  {m.buttons.scanCamera}
+                </button>
+              </div>
+            )}
+
+            {source === 'sim' && (
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 text-[11px]" style={{ borderColor: BORDER, color: MUTED }}>
+                <span>{m.sources.simNote}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!running) {
+                      setAutoDemo(true)
+                      startController('sim')
+                    } else {
+                      setAutoDemo((v) => !v)
+                    }
+                  }}
+                  className="rounded-lg border px-3 py-1.5 font-semibold transition hover:bg-white/5"
+                  style={{ borderColor: autoDemo && running ? NEON : BORDER, color: autoDemo && running ? NEON : MUTED }}
+                >
+                  {autoDemo && running ? `● ${m.buttons.autoDemo}` : `○ ${m.buttons.autoDemo}`}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Mini Ring HP */}
+          <div className="rounded-2xl border p-3.5" style={{ background: CARD, borderColor: BORDER }}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-widest" style={{ color: NEON }}>
+                {m.ring.title}
+              </p>
+              <div className="flex items-center gap-2">
+                {ui.phase === 'win' || ui.phase === 'lose' ? (
+                  <button
+                    type="button"
+                    onClick={restartRound}
+                    className="rounded-lg px-2.5 py-1 text-[11px] font-bold"
+                    style={{ background: NEON, color: '#04150C' }}
+                  >
+                    {m.ring.restartRound}
+                  </button>
+                ) : (
+                  <span className="font-mono text-[10px]" style={{ color: ui.enemy === 'windup' ? WARN : MUTED }}>
+                    {ui.enemy === 'windup' ? m.ring.incomingShort : m.ring.roundLive}
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="mt-2.5 grid grid-cols-2 gap-3">
+              {[
+                { label: m.ring.you, value: ui.hp.me, color: NEON },
+                { label: m.ring.opponent, value: ui.hp.foe, color: '#FF6B81' },
+              ].map((bar) => (
+                <div key={bar.label}>
+                  <div className="flex justify-between font-mono text-[11px]">
+                    <span style={{ color: MUTED }}>{bar.label}</span>
+                    <span style={{ color: bar.color }}>{bar.value} HP</span>
+                  </div>
+                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-black/50">
+                    <div
+                      className="h-full rounded-full transition-all duration-200"
+                      style={{ width: `${bar.value}%`, background: bar.color, boxShadow: `0 0 8px ${bar.color}` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 font-mono text-[11px]" style={{ color: ui.enemy === 'windup' ? WARN : TEXT }}>
+              {ui.feedback}
+            </p>
+          </div>
+
+          {/* Tombol manual gesture */}
+          <div className="rounded-2xl border p-3.5" style={{ background: PANEL, borderColor: BORDER }}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="flex items-center gap-2 text-xs font-semibold">
+                <Keyboard size={14} style={{ color: NEON }} />
+                {m.manualPanel.title}
+              </p>
+              {manualDisabled && (
+                <button
+                  type="button"
+                  onClick={() => onSourceChange('sim')}
+                  className="rounded-md px-2 py-1 text-[10px] font-bold"
+                  style={{ background: '#1D4A33', color: NEON }}
+                >
+                  {m.manualPanel.switchToSim}
+                </button>
+              )}
+            </div>
+            <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-5">
+              {manualButtons.map((b) => {
+                const Icon = b.icon
+                const active = b.id === 'block' ? physicalHoldsRef.current.has('block') : ui.pills[b.id] === 'press'
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    disabled={manualDisabled}
+                    onPointerDown={(e) => {
+                      if (b.id === 'block') {
+                        e.preventDefault()
+                        runManual('block')
+                      }
+                    }}
+                    onPointerUp={() => {
+                      if (b.id === 'block') releaseManualBlock()
+                    }}
+                    onPointerLeave={() => {
+                      if (b.id === 'block') releaseManualBlock()
+                    }}
+                    onPointerCancel={() => {
+                      if (b.id === 'block') releaseManualBlock()
+                    }}
+                    onClick={() => {
+                      if (b.id !== 'block') runManual(b.id)
+                    }}
+                    className="flex flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2.5 text-center transition enabled:hover:border-[#00FF88]/60 enabled:hover:bg-[#162A20] disabled:cursor-not-allowed disabled:opacity-40 select-none touch-none"
+                    style={{
+                      borderColor: active ? NEON : BORDER,
+                      background: active ? 'rgba(0,255,136,0.12)' : '#0B1610',
+                      color: TEXT,
+                    }}
+                    title={b.id === 'block' ? m.manualPanel.holdHint : undefined}
+                  >
+                    <span className="flex items-center gap-1 text-[11px] font-semibold">
+                      <Icon size={12} style={{ color: NEON }} /> {b.label}
+                    </span>
+                    <kbd
+                      className="rounded px-1.5 font-mono text-[10px]"
+                      style={{ background: '#14231B', color: NEON }}
+                    >
+                      {b.key}
+                    </kbd>
+                  </button>
+                )
+              })}
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed" style={{ color: MUTED }}>
+              {manualDisabled ? m.manualPanel.onlySimHint : m.manualPanel.hint}
+            </p>
+          </div>
+        </div>
+
+        {/* ================= KANAN: Panel seperti GUI Python ================= */}
+        <div className="space-y-3">
+          {/* Gesture terdeteksi */}
+          <div className="rounded-2xl border p-3.5" style={{ background: CARD, borderColor: BORDER }}>
+            <p className="font-mono text-[10px] font-bold uppercase tracking-widest" style={{ color: NEON }}>
+              {m.gesturePanel.title}
+            </p>
+            <div className="mt-1.5 flex items-baseline justify-between gap-2">
+              <p className="font-display text-2xl font-bold tracking-tight" style={{ color: ui.gesture !== 'idle' && running ? NEON : TEXT }}>
+                {bigGesture}
+              </p>
+              <Activity size={18} style={{ color: ui.bodyDetected ? NEON : MUTED }} />
+            </div>
+            <p className="mt-0.5 text-xs" style={{ color: ui.bodyDetected ? NEON : MUTED }}>
+              ● {ui.bodyDetected ? m.placeholder.bodyDetected : m.placeholder.bodyMissing}
+            </p>
+
+            <div className="mt-3 flex justify-between font-mono text-[11px]" style={{ color: MUTED }}>
+              <span>{m.gesturePanel.elbow}</span>
+              <span style={{ color: TEXT }}>
+                {ui.bodyDetected ? `${ui.leftAngle.toFixed(0)}° / ${ui.rightAngle.toFixed(0)}°` : '--° / --°'}
+              </span>
+            </div>
+            <div className="mt-1 h-2 overflow-hidden rounded-full bg-black/50">
+              <div
+                className="h-full rounded-full transition-all duration-100"
+                style={{ width: `${Math.max(ui.leftExt, ui.rightExt) * 100}%`, background: NEON }}
+              />
+            </div>
+
+            <div className="mt-2.5 flex justify-between font-mono text-[11px]" style={{ color: MUTED }}>
+              <span>{m.gesturePanel.lean}</span>
+              <span style={{ color: TEXT }}>{ui.lean >= 0 ? '+' : ''}{ui.lean.toFixed(2)}</span>
+            </div>
+            <div className="mt-1 relative h-2 rounded-full bg-black/50">
+              <div className="absolute left-1/2 top-0 h-2 w-px bg-white/20" />
+              <div
+                className="absolute top-0.5 h-1 rounded-full"
+                style={{
+                  background: NEON,
+                  left: ui.lean >= 0 ? `${50 - clamp(ui.lean / 0.6, -1, 1) * 50}%` : '50%',
+                  width: `${Math.min(50, Math.abs(clamp(ui.lean / 0.6, -1, 1)) * 50)}%`,
+                }}
+              />
+            </div>
+
+            <p className="mt-3 font-mono text-[10px]" style={{ color: MUTED }}>
+              L:{ui.counts.left_punch} R:{ui.counts.right_punch} B:{ui.counts.block} DL:{ui.counts.dodge_left} DR:{ui.counts.dodge_right}
+            </p>
+          </div>
+
+          {/* Status sistem & fokus game */}
+          <div className="rounded-2xl border p-3.5" style={{ background: CARD, borderColor: BORDER }}>
+            <p className="font-mono text-[10px] font-bold uppercase tracking-widest" style={{ color: NEON }}>
+              {m.systemPanel.title}
+            </p>
+            <div className="mt-2.5 space-y-1.5 text-[11px]">
+              <div className="flex justify-between gap-2">
+                <span style={{ color: MUTED }}>{m.systemPanel.camStatus}</span>
+                <span className="font-mono font-semibold" style={{ color: camChip.color }}>{camChip.text}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span style={{ color: MUTED }}>{m.systemPanel.mpStatus}</span>
+                <span className="font-mono font-semibold" style={{ color: mpChip.color }}>{mpChip.text}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span style={{ color: MUTED }}>{m.systemPanel.focusLabel}</span>
+                <span className="font-mono font-semibold" style={{ color: !running ? MUTED : simFocus ? NEON : WARN }}>
+                  {!running ? '—' : simFocus ? m.systemPanel.focusActive : m.systemPanel.focusBlocked}
                 </span>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={() => setSimFocus((v) => !v)}
+              className="mt-2.5 w-full rounded-lg border py-2 text-[11px] font-semibold transition hover:bg-white/5"
+              style={{ borderColor: simFocus ? BORDER : WARN, color: simFocus ? MUTED : WARN, background: '#0B1610' }}
+            >
+              {simFocus ? m.systemPanel.toggleFocusToLose : m.systemPanel.toggleFocusToGain}
+            </button>
+            <p className="mt-1.5 text-[10px] leading-relaxed" style={{ color: MUTED }}>
+              {m.systemPanel.focusHint}
+            </p>
           </div>
 
-          <div className="rounded-2xl border border-[#2A241C] bg-[#12100C] p-3">
-            <div className="mb-2 flex items-center justify-between">
-              <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-[#A89A82]">{m.inputSent}</p>
-              <span className="font-mono text-[8px] text-[#6E6452]">pydirectinput</span>
+          {/* Mapping & indikator tombol */}
+          <div className="rounded-2xl border p-3.5" style={{ background: CARD, borderColor: BORDER }}>
+            <p className="font-mono text-[10px] font-bold uppercase tracking-widest" style={{ color: NEON }}>
+              {m.mapPanel.title}
+            </p>
+            <div className="mt-2.5 space-y-1.5">
+              {GESTURE_IDS.map((g) => (
+                <div key={g} className="grid grid-cols-[78px_minmax(0,1fr)_76px] items-center gap-1.5">
+                  <span className="text-[10px] font-semibold leading-tight" style={{ color: TEXT }}>
+                    {m.mapPanel.gestures[g]}
+                  </span>
+                  <input
+                    value={draftMap[g]}
+                    onChange={(e) => setDraftMap((prev) => ({ ...prev, [g]: e.target.value }))}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') saveBindings()
+                    }}
+                    className="min-w-0 rounded-md border px-2 py-1.5 font-mono text-[11px] outline-none focus:border-[#00FF88]"
+                    style={{ background: '#0B1610', borderColor: BORDER, color: TEXT }}
+                    aria-label={m.mapPanel.gestures[g]}
+                  />
+                  <span
+                    className="rounded-md border px-1 py-1.5 text-center font-mono text-[9px] font-bold transition-all duration-75"
+                    style={pillStyle(ui.pills[g])}
+                  >
+                    {formatBinding(keyMap[g])}
+                  </span>
+                </div>
+              ))}
             </div>
-            <div className="space-y-1 font-mono text-[10px] leading-relaxed">
-              {log.length === 0 && <p className="text-[#6E6452]">{m.waiting}</p>}
-              {log.map((entry) => (
-                <p key={entry.id} className="flex gap-2">
-                  <span className="shrink-0 text-[#5C5344]">{entry.time}</span>
-                  <span className="shrink-0 font-semibold text-[#D7B06A]">{entry.action}</span>
-                  <span className="min-w-0 truncate text-[#9C907D]">{entry.note}</span>
+
+            <div className="mt-2.5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={saveBindings}
+                className="flex items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-bold hover:brightness-110"
+                style={{ background: NEON, color: '#04150C' }}
+              >
+                <Save size={12} /> {m.mapPanel.save}
+              </button>
+              <button
+                type="button"
+                onClick={resetBindings}
+                className="rounded-lg py-2 text-[11px] font-semibold hover:bg-white/10"
+                style={{ background: '#1B2A22', color: TEXT }}
+              >
+                {m.mapPanel.default}
+              </button>
+            </div>
+            {mapMsg.text && (
+              <p className="mt-1.5 text-[10px]" style={{ color: mapMsg.tone === 'danger' ? DANGER : mapMsg.tone === 'ok' ? NEON : MUTED }}>
+                {mapMsg.text}
+              </p>
+            )}
+            <p className="mt-1.5 text-[10px] leading-relaxed" style={{ color: MUTED }}>
+              {m.mapPanel.formatHint}
+            </p>
+
+            <div className="mt-2.5 border-t pt-2.5" style={{ borderColor: BORDER }}>
+              <div className="flex justify-between text-[11px]" style={{ color: MUTED }}>
+                <span>{m.mapPanel.sensitivity}</span>
+                <span className="font-mono font-bold" style={{ color: NEON }}>{sens.toFixed(2)}</span>
+              </div>
+              <input
+                type="range"
+                min="0.5"
+                max="1.8"
+                step="0.05"
+                value={sens}
+                onChange={(e) => onSensChange(e.target.value)}
+                className="mt-1 w-full accent-[#00FF88]"
+                aria-label={m.mapPanel.sensitivity}
+              />
+            </div>
+          </div>
+
+          {/* Log input */}
+          <div className="rounded-2xl border p-3.5" style={{ background: CARD, borderColor: BORDER }}>
+            <div className="flex items-center justify-between">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-widest" style={{ color: NEON }}>
+                {m.logPanel.title}
+              </p>
+              <button
+                type="button"
+                onClick={() => setLogs([])}
+                className="font-mono text-[10px] hover:underline"
+                style={{ color: MUTED }}
+              >
+                {m.logPanel.clear}
+              </button>
+            </div>
+            <div
+              className="mt-2 h-36 space-y-1 overflow-y-auto rounded-lg border p-2 font-mono text-[10px] leading-relaxed"
+              style={{ background: '#080F0B', borderColor: BORDER, color: '#A8F0C8' }}
+              data-lenis-prevent
+            >
+              {logs.length === 0 && <p style={{ color: MUTED }}>{m.logPanel.empty}</p>}
+              {logs.map((entry) => (
+                <p key={entry.id} className={entry.text.includes('DITAHAN') || entry.text.includes('BLOCKED') || entry.text.includes('[ERROR]') ? 'text-[#FFC857]' : ''}>
+                  [{entry.time}] {entry.text}
                 </p>
               ))}
             </div>
           </div>
-
-          <p className="px-1 text-[10px] leading-relaxed text-[#8C7E68]">
-            {m.note}
-          </p>
-        </aside>
+        </div>
       </div>
+
+      <p className="mt-4 text-[11px] leading-relaxed" style={{ color: MUTED }}>
+        {m.note}
+      </p>
     </div>
   )
 }
